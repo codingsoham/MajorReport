@@ -1,0 +1,124 @@
+% ══════════════════════════════════════════════════════════════════════════════
+% Appendices
+% ══════════════════════════════════════════════════════════════════════════════
+\chapter{Production REST API Reference}
+\label{app:api}
+
+The NewsBias platform provides a high-throughput RESTful API built on FastAPI, hosted publicly on AWS EC2 at \url{http://54.206.165.74:8000}. The API facilitates real-time multi-source story retrieval, article inspection, on-demand inference, and operational telemetry. Table~\ref{tab:api_full} details the production endpoints.
+
+\begin{table}[H]
+\centering
+\caption{Production REST API endpoint specifications}
+\label{tab:api_full}
+\begin{singlespace}
+\small
+\begin{tabular}{@{} l l p{8.2cm} @{}}
+\toprule
+\textbf{Method} & \textbf{Endpoint} & \textbf{Description} \\
+\midrule
+\texttt{GET}  & \texttt{/stories} & Returns clustered multi-source stories with aggregated bias distributions. \\
+\texttt{GET}  & \texttt{/stories/bundle} & Delivers an atomic snapshot of stories and articles for Room offline caching. \\
+\texttt{GET}  & \texttt{/stories/\{id\}} & Detailed breakdown for a specific story with constituent articles and rigor tiers. \\
+\texttt{GET}  & \texttt{/articles/\{id\}} & Single article metadata, raw publisher text snippet, and calibrated probabilities. \\
+\texttt{POST} & \texttt{/predict} & On-demand inference on user-supplied text with attribution decoupling flags. \\
+\texttt{GET}  & \texttt{/health/model} & Telemetry endpoint reporting model loading status, temperature $T$, and uptime. \\
+\texttt{POST} & \texttt{/refresh} & Administrative hook triggering live RSS scraping, inference, and clustering. \\
+\bottomrule
+\end{tabular}
+\end{singlespace}
+\end{table}
+
+\vspace{-0.3cm}
+\noindent\textbf{Sample Prediction Payload (\texttt{POST /predict}):}
+\begin{lstlisting}[language=Python, numbers=none, frame=single]
+{
+  "label": "NOT_POLITICAL", "confidence": 0.884, "calibrated": true,
+  "probabilities": {"LEFT": 0.021, "CENTER": 0.073, "RIGHT": 0.022, "NOT_POLITICAL": 0.884},
+  "attribution_detected": false, "temperature": 1.20
+}
+\end{lstlisting}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\chapter{System Modules and Implementation Assets}
+\label{app:code}
+
+The NewsBias codebase is organized modularly across backend services, machine learning pipelines, and the Android client. Table~\ref{tab:code_modules} summarizes the primary source modules and their architectural responsibilities.
+
+\begin{table}[H]
+\centering
+\caption{System implementation modules and architectural responsibilities}
+\label{tab:code_modules}
+\begin{singlespace}
+\footnotesize
+\begin{tabular}{@{} p{5.0cm} p{9.0cm} @{}}
+\toprule
+\textbf{Module Path} & \textbf{Architectural Responsibility} \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Backend Services (\texttt{backend/})}} \\
+\midrule
+\texttt{backend/app.py} & FastAPI ASGI application serving all public REST endpoints. \\
+\texttt{backend/ingest.py} & RSS daemon with parallel scraping, deduplication, and scheduling. \\
+\texttt{backend/\allowbreak attribution\_resolver.py} & Regex engine decoupling quoted speech from publisher framing. \\
+\texttt{backend/predict.py} & Transformer inference pipeline with post-hoc temperature scaling. \\
+\texttt{backend/indian\_filter.py} & Rule-based Indian socio-political and civic relevance filter. \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Machine Learning \& Evaluation Pipelines (\texttt{ml/})}} \\
+\midrule
+\texttt{ml/train\_transformer.py} & Fine-tunes \texttt{roberta-base} with class-weighted focal loss ($\gamma=1.5$). \\
+\texttt{ml/calibrate.py} & Optimizes validation NLL to establish temperature $T=1.20$. \\
+\texttt{ml/make\_splits.py} & Constructs publisher-held-out validation and test benchmarks. \\
+\texttt{ml/llm\_label.py} & Orchestrates dual-pass LLM silver labeling with agreement checks. \\
+\texttt{ml/agreement.py} & Computes Cohen's $\kappa=0.828$ inter-annotator reliability metrics. \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Android Native Client (\texttt{android/.../})}} \\
+\midrule
+\texttt{data/NewsApi.kt} & Retrofit interface with Moshi JSON serialization adapters. \\
+\texttt{data/AppDatabase.kt} & Room SQLite database with DAOs for offline persistence. \\
+\texttt{data/AppUpdater.kt} & GitHub Releases API client for in-app OTA APK self-updates. \\
+\texttt{ui/Screens.kt} & Jetpack Compose UI screens (Splash, Feed, Detail, About). \\
+\texttt{ui/NewsViewModels.kt} & MVVM ViewModels with Hilt dependency injection. \\
+\bottomrule
+\end{tabular}
+\end{singlespace}
+\end{table}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\chapter{Monitored News Sources and Rigor Classifications}
+\label{app:sources}
+
+The NewsBias platform continuously tracks live feeds across diverse journalistic traditions in India. Table~\ref{tab:sources_full} provides the comprehensive directory of monitored outlets, categorized by their assigned sourcing rigor tiers and organizational background.
+
+\begin{table}[H]
+\centering
+\caption{Comprehensive directory of monitored Indian news outlets}
+\label{tab:sources_full}
+\begin{singlespace}
+\footnotesize
+\begin{tabular}{@{} p{2.6cm} l l p{5.8cm} @{}}
+\toprule
+\textbf{Outlet} & \textbf{Rigor Tier} & \textbf{Primary Medium} & \textbf{Editorial \& Sourcing Standards} \\
+\midrule
+The Hindu         & High     & National Broadsheet & Strict fact-checking desk, named sources, national coverage. \\
+Indian Express    & High     & National Broadsheet & Focus on investigative journalism and governance accountability. \\
+Hindustan Times   & High     & National Broadsheet & Established national daily with dedicated beat reporting. \\
+Times of India    & Standard & Print \& Digital    & High-volume syndication with mixed regional bureaus. \\
+NDTV              & Standard & Broadcast \& Web    & Digital-first broadcast journalism with national focus. \\
+India Today       & Standard & Magazine \& TV      & Investigative features alongside fast-paced wire copy. \\
+ThePrint          & Standard & Digital Native      & Senior journalistic commentary and policy analysis. \\
+Firstpost         & Standard & Digital Native      & Analytical opinion and aggregated national reporting. \\
+Deccan Herald     & Standard & Regional Daily      & Broad southern India regional and national focus. \\
+LiveMint          & Standard & Financial Daily     & Economic reporting and corporate policy analysis. \\
+Business Standard & Standard & Financial Daily     & Data-driven macroeconomic reporting and market trends. \\
+Economic Times    & Standard & Financial Daily     & India's premier financial daily with syndication desks. \\
+News18            & Standard & Digital \& TV       & Multi-language television syndication network. \\
+Zee News          & Standard & Broadcast \& Web    & High-tempo national news coverage. \\
+ANI               & Standard & National Wire Agency& Primary wholesale wire provider for Indian newsrooms. \\
+The Wire          & Mix      & Independent Digital & Critical independent commentary and social reporting. \\
+Scroll.in         & Mix      & Independent Digital & Long-form cultural, political, and literary journalism. \\
+Republic World    & Mix      & Broadcast \& Web    & High-energy opinion programming and commentary. \\
+OpIndia           & Mix      & Digital Native      & Ideologically right-of-center commentary and critique. \\
+Swarajya          & Mix      & Digital Native      & Right-of-center socio-political commentary and policy. \\
+\bottomrule
+\end{tabular}
+\end{singlespace}
+\end{table}

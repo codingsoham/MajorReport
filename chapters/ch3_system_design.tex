@@ -1,0 +1,299 @@
+% ══════════════════════════════════════════════════════════════════════════════
+% Chapter 3: System Analysis and Design
+% ══════════════════════════════════════════════════════════════════════════════
+\chapter{System Analysis and Design}
+\label{ch:design}
+
+\section{System Architecture}
+
+The NewsBias platform follows a layered architecture comprising five distinct tiers, each responsible for a specific stage of the news analysis pipeline. Figure~\ref{fig:architecture} illustrates the high-level system architecture.
+
+\begin{figure}[H]
+\centering
+\makebox[\textwidth][c]{\includegraphics[width=1.04\textwidth]{arch_diagram.png}}
+\caption{Five-tier system architecture of the NewsBias platform}
+\label{fig:architecture}
+\end{figure}
+
+\newpage
+\subsection{Tier 1: Data Ingestion Layer}
+
+The data ingestion layer is responsible for continuously collecting news articles from over 20 live RSS feeds of major Indian English-language news outlets. The key components are:
+
+\begin{itemize}
+    \item \textbf{RSS Feed Parser:} Reads and parses RSS/Atom XML feeds to extract article metadata including title, URL, publication date, and summary snippet.
+    \item \textbf{Async Parallel Fetcher:} Uses Python's \texttt{ThreadPoolExecutor} to fetch full article content from multiple URLs concurrently, significantly reducing ingestion time.
+    \item \textbf{Content Hash Deduplication:} Computes SHA-256 hashes of article content to detect and discard duplicate articles. URL normalization strips tracking parameters (\texttt{utm\_*}, \texttt{fbclid}) to prevent the same article from being stored multiple times under different URLs.
+    \item \textbf{Indian Relevance Filter:} A rule-based and entity-matching filter that identifies articles relevant to Indian political discourse, discarding international news, entertainment, and unrelated content.
+\end{itemize}
+
+\subsection{Tier 2: NLP and Bias Pipeline}
+
+The NLP pipeline processes each article through four sequential stages:
+
+\begin{enumerate}
+    \item \textbf{Four-Way RoBERTa Classifier:} A fine-tuned \texttt{roberta-base} model classifies each article into one of four categories: LEFT, CENTER, RIGHT, or NOT\_POLITICAL.
+    \item \textbf{Attribution Bias Resolver:} Identifies and separates quoted speech and speaker attributions from the publisher's editorial framing, reducing false positive bias classifications caused by reported political rhetoric.
+    \item \textbf{Temperature Scaling:} Post-hoc calibration with $T = 1.20$ adjusts the model's logits to produce well-calibrated probability estimates.
+    \item \textbf{Probability Output:} The final output is a calibrated probability distribution over the four classes for each article.
+\end{enumerate}
+
+\subsection{Tier 3: Semantic Story Clustering}
+
+The clustering engine groups articles from different outlets that cover the same news event into ``stories.'' This is the core feature that enables multi-perspective comparison. The clustering process uses:
+
+\begin{itemize}
+    \item Dense semantic embeddings from the \texttt{all-MiniLM-L6-v2} sentence transformer model (384 dimensions).
+    \item Pairwise cosine similarity with a threshold of $\geq 0.68$.
+    \item A 72-hour rolling time window to limit temporal scope.
+    \item Cross-source enforcement requiring at least two different outlets per story.
+    \item Shared substantive keyword verification to reduce false clustering.
+\end{itemize}
+
+\subsection{Tier 4: Cloud API Layer}
+
+The backend API is built with FastAPI \cite{fastapi2023} and deployed on an AWS EC2 \texttt{t3.micro} instance running Ubuntu 24.04 LTS. It exposes RESTful HTTP endpoints for story retrieval, article lookup, on-demand prediction, and system health monitoring.
+
+\subsection{Tier 5: Native Android Client}
+
+The Android application is built with Kotlin and Jetpack Compose \cite{jetpackcompose2023}, following the Model-View-ViewModel (MVVM) architecture pattern. It communicates with the cloud API via Retrofit \cite{retrofit2023}, caches data locally using Room \cite{room2023}, and provides a Material Design 3 user interface.
+
+\section{Design Methodology}
+
+\subsection{MVVM Architecture Pattern}
+
+The Android application follows the Model-View-ViewModel (MVVM) architecture pattern, which provides a clean separation of concerns:
+
+\begin{itemize}
+    \item \textbf{Model:} Represents the data layer, including Room database entities, Retrofit API interfaces, and data repositories.
+    \item \textbf{View:} Implemented as Jetpack Compose composable functions that render the UI based on state observed from the ViewModel.
+    \item \textbf{ViewModel:} Holds UI state as observable \texttt{StateFlow} objects and orchestrates data fetching, caching, and business logic.
+\end{itemize}
+
+\subsection{Client-Server Architecture}
+
+The system follows a client-server architecture where:
+
+\begin{itemize}
+    \item The \textbf{server} (FastAPI backend) handles all computationally intensive operations: RSS ingestion, model inference, temperature calibration, attribution resolution, and story clustering.
+    \item The \textbf{client} (Android app) is a thin presentation layer that fetches pre-computed results from the API and renders them with rich UI components.
+\end{itemize}
+
+This design ensures that the Android client remains lightweight (22.5 MB APK) and responsive, as no ML inference is performed on the device.
+
+\subsection{Offline-First Design}
+
+The Android application implements an offline-first strategy using Room as a local SQLite database. When the device has network connectivity, the app fetches fresh data from the API and persists it to Room. When offline, the app serves data from the local cache, ensuring that users can always access previously loaded stories and articles without an internet connection.
+
+\section{Data Flow and Process Modeling}
+
+The system processes raw unstructured journalism into clustered, calibrated multi-perspective feeds through a sequence of deterministic and stochastic transformations. 
+
+\subsection{Level 0: Context Level Data Flow}
+
+At the system boundary, external newsroom servers publish RSS and Atom feeds across the internet. The NewsBias Ingestion Daemon continuously polls these endpoints, normalizes article content, and persists validated records. Concurrently, mobile clients query the FastAPI backend via HTTPS/REST. The server yields serialized story bundles containing aggregated perspective breakdowns, while the native client allows users to inspect individual publisher texts, open full articles via Chrome Custom Tabs, or trigger on-demand inference.
+
+\subsection{Level 1: Pipeline Data Flow Transformations}
+
+Figure~\ref{fig:data_flow_detailed} describes the detailed sequential data pipeline:
+
+\begin{figure}[H]
+\centering
+\setlength{\fboxrule}{0.5pt}
+\fbox{\parbox{0.92\textwidth}{\small
+\textbf{1. Ingestion Phase:}
+\begin{itemize}[leftmargin=1.5em, itemsep=1pt]
+    \item \textbf{Input:} 20+ RSS/Atom XML endpoints.
+    \item \textbf{Process:} Concurrent HTTP GET $\rightarrow$ HTML entity decoding $\rightarrow$ Regex tag stripping $\rightarrow$ URL query canonicalization (\texttt{utm\_*}, \texttt{fbclid} removal).
+    \item \textbf{Deduplication:} SHA-256 hash calculated over cleaned body text; duplicates discarded via primary key constraint.
+\end{itemize}
+\textbf{2. Classification \& Inference Phase:}
+\begin{itemize}[leftmargin=1.5em, itemsep=1pt]
+    \item \textbf{Indian Relevance Filtering:} Rule-based and Named Entity Recognition (NER) scan for Indian political entities and civic keywords.
+    \item \textbf{Tokenization:} Byte-Pair Encoding (BPE) tokenization truncated to 160 tokens.
+    \item \textbf{Forward Pass:} Fine-tuned \texttt{roberta-base} produces unnormalized logits $z \in \mathbb{R}^4$.
+    \item \textbf{Temperature Scaling:} Logits divided by $T=1.20$; softmax generates calibrated probabilities $\hat{p}$.
+    \item \textbf{Attribution Resolution:} Text scanned for direct quotation marks and reporting verbs; flags speaker rhetoric decoupling.
+\end{itemize}
+\textbf{3. Semantic Story Clustering Phase:}
+\begin{itemize}[leftmargin=1.5em, itemsep=1pt]
+    \item \textbf{Dense Vector Projection:} Title and initial paragraph mapped into $\mathbb{R}^{384}$ using \texttt{all-MiniLM-L6-v2}.
+    \item \textbf{Temporal \& Cosine Matching:} Pairwise cosine similarity calculated against active story clusters within a rolling 72-hour sliding window.
+    \item \textbf{Cluster Insertion:} If $\cos(u, v) \ge 0.68$, outlets differ, and substantive keywords overlap, article joins the cluster; otherwise a new cluster is initialized.
+\end{itemize}
+\textbf{4. Client Caching \& Rendering Phase:}
+\begin{itemize}[leftmargin=1.5em, itemsep=1pt]
+    \item \textbf{REST Delivery:} Gzip-compressed JSON payload fetched via Retrofit into the Android client.
+    \item \textbf{Room Persistence:} Atomic upsert transaction into local SQLite database for instant offline access.
+    \item \textbf{Reactive UI:} Material 3 Compose views render stacked perspective bars, rigor chips, and category feeds.
+\end{itemize}
+}}
+\caption{Detailed Level-1 data flow pipeline across system layers}
+\label{fig:data_flow_detailed}
+\end{figure}
+
+\section{Database Design and Relational Schema}
+
+The backend relies on an embedded SQLite database engine configured with Write-Ahead Logging (\texttt{PRAGMA journal\_mode=WAL;}). Write-Ahead Logging allows concurrent readers to query article tables without blocking the continuous ingestion background worker, preserving low API latency under load.
+
+\subsection{Relational Entity Definitions}
+
+The relational schema is structured around three primary tables:
+
+\begin{enumerate}
+    \item \textbf{\texttt{articles}:} Stores the canonical record of every ingested news report, including deduplication hashes, publication timestamps, and transformer prediction outputs.
+    \item \textbf{\texttt{stories}:} Represents a clustered event encompassing multiple news articles across different outlets.
+    \item \textbf{\texttt{article\_story\_map}:} An associative junction table maintaining the many-to-many relationship between individual articles and clustered story events.
+\end{enumerate}
+
+Table~\ref{tab:db_schema} provides the complete relational schema specification.
+
+\begin{table}[H]
+\centering
+\caption{Relational database schema and field definitions}
+\label{tab:db_schema}
+\small
+\begin{tabular}{@{} l l l p{6.5cm} @{}}
+\toprule
+\textbf{Table} & \textbf{Column} & \textbf{Type} & \textbf{Constraints / Description} \\
+\midrule
+\multirow{10}{*}{\texttt{articles}} 
+    & \texttt{id}             & INTEGER  & PRIMARY KEY AUTOINCREMENT \\
+    & \texttt{url}            & TEXT     & UNIQUE NOT NULL, Normalized URL \\
+    & \texttt{title}          & TEXT     & NOT NULL, Extracted headline \\
+    & \texttt{snippet}        & TEXT     & Cleaned body preview text \\
+    & \texttt{source}         & TEXT     & Publisher identifier (e.g., The Hindu) \\
+    & \texttt{published}      & DATETIME & ISO-8601 publication timestamp \\
+    & \texttt{content\_hash}   & TEXT     & UNIQUE NOT NULL, SHA-256 fingerprint \\
+    & \texttt{bias\_label}    & TEXT     & Predicted class: LEFT, CENTER, RIGHT, NOT\_POLITICAL \\
+    & \texttt{confidence}    & REAL     & Calibrated argmax probability ($[0.0, 1.0]$) \\
+    & \texttt{calibrated\_probs} & TEXT  & Serialized JSON array of 4-way class probabilities \\
+\midrule
+\multirow{4}{*}{\texttt{stories}} 
+    & \texttt{id}             & INTEGER  & PRIMARY KEY AUTOINCREMENT \\
+    & \texttt{title}          & TEXT     & Representative story title (centroid article) \\
+    & \texttt{created\_at}     & DATETIME & Timestamp cluster was initialized \\
+    & \texttt{updated\_at}     & DATETIME & Timestamp of most recently linked article \\
+\midrule
+\multirow{3}{*}{\texttt{article\_story}} 
+    & \texttt{id}             & INTEGER  & PRIMARY KEY AUTOINCREMENT \\
+    & \texttt{article\_id}     & INTEGER  & FOREIGN KEY REFERENCES \texttt{articles(id)} \\
+    & \texttt{story\_id}       & INTEGER  & FOREIGN KEY REFERENCES \texttt{stories(id)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Database Indexing and Performance Tuning}
+
+To ensure sub-millisecond lookups during high-frequency ingestion and multi-user mobile queries, several database indices are maintained:
+\begin{itemize}
+    \item \texttt{CREATE UNIQUE INDEX idx\_articles\_hash ON articles(content\_hash);} --- Enforces instant $O(1)$ duplicate rejection before parsing.
+    \item \texttt{CREATE INDEX idx\_articles\_published ON articles(published DESC);} --- Accelerates chronological feed generation and 72-hour clustering sweeps.
+    \item \texttt{CREATE INDEX idx\_art\_story\_link ON article\_story(story\_id, article\_id);} --- Speeds up multi-source perspective joins when serving the \texttt{/stories/\{id\}} endpoint.
+\end{itemize}
+
+\section{API Design}
+
+The FastAPI backend exposes the RESTful endpoints listed in Table~\ref{tab:api_endpoints}.
+
+\begin{table}[H]
+\centering
+\caption{REST API endpoints}
+\label{tab:api_endpoints}
+\begin{tabular}{@{} l l p{7cm} @{}}
+\toprule
+\textbf{Method} & \textbf{Endpoint} & \textbf{Description} \\
+\midrule
+GET  & \texttt{/stories} & Returns clustered multi-source stories with aggregated bias distributions \\
+GET  & \texttt{/stories/bundle} & Atomic multi-story payload for instant Room offline caching \\
+GET  & \texttt{/stories/\{id\}} & Detailed multi-outlet breakdown for a specific story \\
+GET  & \texttt{/articles/\{id\}} & Single article metadata, outlet rigor tier, and calibrated prediction \\
+POST & \texttt{/predict} & Predict bias and detect attribution on arbitrary user-provided text \\
+GET  & \texttt{/health/model} & Health check, calibration status, and daemon telemetry \\
+POST & \texttt{/refresh} & On-demand trigger to execute live RSS scraping and clustering \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All responses are returned in JSON format. The \texttt{/stories} endpoint returns an array of story objects, each containing a title, creation timestamp, article count, and an aggregated bias distribution showing the proportion of LEFT, CENTER, RIGHT, and NOT\_POLITICAL articles within the story.
+
+\section{Android Application Architecture and UI Design}
+
+The mobile client is engineered as a modern, native Android application using Kotlin and Jetpack Compose \cite{jetpackcompose2023}, strictly adhering to Android Jetpack's recommended architecture principles.
+
+\subsection{Unidirectional Data Flow (UDF) and StateFlow}
+
+The user interface follows the Unidirectional Data Flow pattern. UI components emit user events (such as selecting a category chip or triggering a pull-to-refresh swipe) upward to the \texttt{NewsViewModel}. The ViewModel executes business logic asynchronously via Kotlin Coroutines and updates an immutable \texttt{StateFlow<FeedUiState>}. The Jetpack Compose runtime observes this state reactively and recomposes only the invalidated sub-trees:
+
+\begin{figure}[H]
+\centering
+\setlength{\fboxrule}{0.5pt}
+\fbox{\parbox{0.88\textwidth}{\centering\small\vspace{0.2cm}
+$\text{User Interaction} \xrightarrow{\quad\text{Events}\quad} \text{NewsViewModel} \xrightarrow{\quad\text{Coroutines}\quad} \text{NewsRepository}$\\[4pt]
+$\text{Compose UI} \xleftarrow{\quad\text{StateFlow}\quad} \text{FeedUiState (Immutable)} \xleftarrow{\quad\text{Flow}\quad} \text{Room Cache / Retrofit API}$\\[0.2cm]}}
+\caption{Unidirectional Data Flow architecture in the NewsBias Android client}
+\label{fig:udf}
+\end{figure}
+
+The UI state is modeled as a sealed interface ensuring exhaustive pattern matching:
+\begin{itemize}
+    \item \texttt{FeedUiState.Loading}: Displays shimmer placeholder cards while cold-starting.
+    \item \texttt{FeedUiState.Success(stories, filter)}: Renders the active multi-source story feed.
+    \item \texttt{FeedUiState.Offline(cachedStories)}: Alerts the user of network loss while serving cached stories from Room.
+    \item \texttt{FeedUiState.Error(exception)}: Renders retry actions and friendly error prompts.
+\end{itemize}
+
+\subsection{Screen Navigation Hierarchy}
+
+The application navigation graph is managed via a single-activity architecture (\texttt{MainActivity.kt}):
+
+\begin{enumerate}
+    \item \textbf{SplashScreen:} Branded startup window displaying a spring-damped logo entry animation and a tri-color ideological gradient, guaranteeing zero white-screen latency.
+    \item \textbf{FeedScreen:} The central browsing experience featuring category chips (\textit{All}, \textit{Politics}, \textit{Civic \& Factual}, \textit{Judiciary \& Law}), multi-source badges, and stacked horizontal bias distribution indicators.
+    \item \textbf{StoryDetailScreen:} Detailed multi-perspective comparison view displaying side-by-side outlet coverage, editorial track records, and sourcing rigor tiers. Articles open in-app via Chrome Custom Tabs.
+    \item \textbf{Methodology BottomSheet:} Transparent educational sheet explaining temperature calibration ($T=1.20$), attribution decoupling, and sourcing rigor criteria.
+\end{enumerate}
+
+\subsection{In-App Over-The-Air (OTA) Self-Updater}
+
+To bypass delays associated with conventional app store review cycles and ensure users always run calibrated inference pipelines, an in-app OTA self-updater (\texttt{AppUpdater.kt}) was implemented. The update lifecycle operates seamlessly: (1) \textbf{Version Probe:} queries the GitHub Releases API (\texttt{/repos/codingsoham/NewsBiasDetection/releases/latest}); (2) \textbf{Semantic Version Comparison:} parses remote \texttt{tag\_name} against \texttt{BuildConfig.VERSION\_NAME}; (3) \textbf{Streaming Download:} displays an interactive bottom sheet with a real-time progress bar tracking byte chunks via OkHttp; and (4) \textbf{Package Installation:} stages the APK in secure cache and dispatches an \texttt{ACTION\_VIEW} intent using Android \texttt{FileProvider} content URIs.
+
+\subsection{Dependency Injection with Hilt}
+
+Dagger-Hilt \cite{hilt2023} provides compile-time dependency injection, decoupling network clients, local databases, and view models. The application module defines singleton bindings for \texttt{OkHttpClient}, \texttt{Retrofit}, \texttt{NewsApi}, \texttt{AppDatabase}, and \texttt{AppUpdater}, ensuring efficient resource reuse across the Android application lifecycle.
+
+\section{Technology Stack}
+
+Table~\ref{tab:tech_stack} summarizes the complete technology stack used across the platform.
+
+\begin{table}[H]
+\centering
+\caption{Technology stack across platform tiers}
+\label{tab:tech_stack}
+\begin{singlespace}
+\small
+\begin{tabular}{@{} l l l @{}}
+\toprule
+\textbf{Layer} & \textbf{Technology} & \textbf{Purpose} \\
+\midrule
+\multirow{5}{*}{Backend / ML}
+    & Python 3.12    & Primary programming language \\
+    & PyTorch \cite{paszke2019pytorch} & Deep learning framework (CPU build) \\
+    & Transformers \cite{wolf2020transformers} & Hugging Face RoBERTa pipeline \\
+    & FastAPI \cite{fastapi2023} & High-performance asynchronous REST API \\
+    & SQLite (WAL)   & Embedded relational database engine \\
+\midrule
+\multirow{2}{*}{Cloud}
+    & AWS EC2 t3.micro & 2 vCPU, 1 GB RAM, 2 GB Swap virtual server \\
+    & Ubuntu 24.04 LTS & Production host operating system \\
+\midrule
+\multirow{5}{*}{Android}
+    & Kotlin          & Modern native Android language \\
+    & Jetpack Compose \cite{jetpackcompose2023} & Declarative reactive UI toolkit \\
+    & Hilt \cite{hilt2023} & Compile-time dependency injection \\
+    & Room \cite{room2023} & Local SQLite offline persistence \\
+    & Retrofit \cite{retrofit2023} & Type-safe REST client \\
+\bottomrule
+\end{tabular}
+\end{singlespace}
+\end{table}

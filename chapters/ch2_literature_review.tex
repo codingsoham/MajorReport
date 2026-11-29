@@ -1,0 +1,240 @@
+% ══════════════════════════════════════════════════════════════════════════════
+% Chapter 2: Literature Review
+% ══════════════════════════════════════════════════════════════════════════════
+\chapter{Literature Review}
+\label{ch:literature}
+
+\section{Existing Systems and Related Work}
+
+Media bias detection has been an active area of research, particularly in the context of Western media. This section reviews the key systems and studies that form the foundation of this project.
+
+\subsection{Commercial Platforms}
+
+\textbf{Ground News} \cite{groundnews2023} is a Canadian news aggregation platform that groups articles covering the same event from multiple outlets and provides a visual ``bias distribution'' bar showing the proportion of left-leaning, center, and right-leaning sources covering each story. While Ground News provides an intuitive user experience, it relies on manual outlet-level bias ratings rather than automated article-level classification. Furthermore, it covers primarily North American and European media, with minimal representation of Indian outlets.
+
+\textbf{AllSides} \cite{allsides2023} maintains a database of media bias ratings for American news outlets, determined through a combination of editorial review, blind bias surveys, independent research, and community feedback. AllSides classifies outlets on a five-point scale (Left, Lean Left, Center, Lean Right, Right). However, AllSides operates at the \textit{outlet level} rather than the \textit{article level}, meaning all articles from a given outlet receive the same bias label regardless of their individual content. This approach is unsuitable for outlets that exhibit varying perspectives across different topics.
+
+\subsection{Academic Research on Media Bias Detection}
+
+Groseclose and Milyo \cite{groseclose2005measure} proposed one of the earliest quantitative measures of media bias by analyzing how frequently news outlets cited think tanks with known ideological positions compared to members of the U.S.\ Congress. While pioneering, this approach is limited to outlets that cite think tanks and is specific to the American political context.
+
+Gentzkow and Shapiro \cite{gentzkow2010drives} studied the drivers of media slant in U.S.\ daily newspapers, finding that slant is primarily driven by consumer demand rather than owner ideology. Their econometric approach measures bias through the frequency of partisan phrases (e.g., ``estate tax'' vs.\ ``death tax'') but requires extensive phrase-level annotation that is specific to each political context.
+
+Budak et al.\ \cite{budak2016fair} used crowdsourced content analysis to quantify media bias, having Amazon Mechanical Turk workers rate news articles on a political spectrum. Their study demonstrated that perceived bias varies significantly across topics and that crowdsourced ratings can provide reliable aggregate bias measures. However, the crowdsourcing approach does not scale to real-time classification of incoming articles.
+
+Fan et al.\ \cite{fan2019plain} examined media bias through the lens of factual reporting, distinguishing between informational bias (selection and omission of facts) and lexical bias (word choice and framing). Their work highlighted the multi-dimensional nature of media bias but did not produce an automated classification system.
+
+Hamborg et al.\ \cite{hamborg2019automated} conducted a comprehensive interdisciplinary literature review on automated identification of media bias, categorizing approaches into those based on linguistic features, network analysis, and knowledge-based methods. They identified the lack of standardized datasets and evaluation protocols as a major barrier to progress in the field.
+
+\subsection{Article-Level Bias Classification}
+
+Baly et al.\ \cite{baly2020detect} presented the most directly relevant prior work: a system for predicting the political ideology of news articles using transformer-based models. Their approach uses a three-class taxonomy (LEFT, CENTER, RIGHT) and achieves moderate accuracy on a dataset of English news articles. However, their system has several limitations that this project addresses:
+
+\begin{enumerate}
+    \item It uses only three classes, lacking a NOT\_POLITICAL category for non-ideological content.
+    \item It is trained exclusively on Western media and fails to transfer to Indian political discourse.
+    \item It does not address the attribution bias problem where quoted political speech is confused with editorial stance.
+    \item It does not include a consumer-facing application for real-time use.
+\end{enumerate}
+
+Chen et al.\ \cite{chen2020detecting} proposed detecting media bias using Gaussian bias distributions, modeling the bias of an article as a probability distribution rather than a single label. While theoretically elegant, their approach requires dense supervision and has not been applied to Indian media.
+
+\section{Transformer-Based NLP Models}
+
+The advent of large pre-trained transformer models has revolutionized natural language processing, providing deep contextualized representations that can be fine-tuned for downstream sequence classification tasks.
+
+\subsection{The Transformer Architecture and Self-Attention}
+
+Vaswani et al.\ \cite{vaswani2017attention} introduced the Transformer architecture, replacing recurrent neural networks (RNNs) and Long Short-Term Memory networks (LSTMs) with self-attention mechanisms. Unlike recurrent architectures that process tokens sequentially, the Transformer computes contextual representations for all tokens in parallel, enabling more effective modeling of long-range syntactic and semantic dependencies.
+
+The core computational primitive is the \textit{Scaled Dot-Product Attention}. Given input vectors projected into Query ($Q$), Key ($K$), and Value ($V$) matrices of dimension $d_k$, the attention weights are computed as:
+
+\begin{equation}
+\text{Attention}(Q, K, V) = \text{softmax}\left(\frac{QK^T}{\sqrt{d_k}}\right)V
+\label{eq:attention}
+\end{equation}
+
+The scaling factor $1 / \sqrt{d_k}$ mitigates vanishing gradients in the softmax function for large vector dimensions. To allow the model to jointly attend to information from different representation subspaces at different positions, \textit{Multi-Head Attention} extends this mechanism across $h$ parallel attention heads:
+
+\begin{equation}
+\text{MultiHead}(Q, K, V) = \text{Concat}(\text{head}_1, \text{head}_2, \ldots, \text{head}_h)W^O
+\label{eq:multihead}
+\end{equation}
+\begin{equation}
+\text{where} \quad \text{head}_i = \text{Attention}(QW_i^Q, KW_i^K, VW_i^V)
+\end{equation}
+
+where $W_i^Q \in \mathbb{R}^{d_{\text{model}} \times d_k}$, $W_i^K \in \mathbb{R}^{d_{\text{model}} \times d_k}$, $W_i^V \in \mathbb{R}^{d_{\text{model}} \times d_v}$, and $W^O \in \mathbb{R}^{hd_v \times d_{\text{model}}}$ are learnable projection parameter matrices.
+
+To retain sequence order without recurrence, sinusoidal positional encodings are injected into the input embeddings:
+
+\begin{equation}
+PE_{(pos, 2i)} = \sin\left(\frac{pos}{10000^{2i/d_{\text{model}}}}\right), \quad PE_{(pos, 2i+1)} = \cos\left(\frac{pos}{10000^{2i/d_{\text{model}}}}\right)
+\label{eq:pos_enc}
+\end{equation}
+
+where $pos$ is the token index and $i$ represents the dimension index.
+
+\subsection{BERT: Bidirectional Encoder Representations from Transformers}
+
+Devlin et al.\ \cite{devlin2019bert} established the prevailing paradigm of ``self-supervised pre-training followed by task-specific fine-tuning'' through BERT. BERT stacks bidirectional Transformer encoder layers to jointly condition on both left and right context across all layers. BERT is pre-trained on two complementary objectives:
+
+\begin{enumerate}
+    \item \textbf{Masked Language Modeling (MLM):} 15\% of input tokens are selected at random. Of these, 80\% are replaced with a special \texttt{[MASK]} token, 10\% are replaced with a random token, and 10\% are left unchanged. The model is trained using cross-entropy loss to predict the original masked tokens based on surrounding context.
+    \item \textbf{Next Sentence Prediction (NSP):} To capture inter-sentence discourse relationships, the model receives sentence pairs $(A, B)$ and predicts whether $B$ is the actual subsequent sentence in the source corpus (labeled \texttt{IsNext}) or a randomly selected sentence (labeled \texttt{NotNext}).
+\end{enumerate}
+
+While BERT demonstrated exceptional empirical gains across standard NLP benchmarks (such as GLUE and SQuAD), subsequent studies revealed that its pre-training was sub-optimal and constrained by training duration, batch size, and static masking.
+
+\subsection{RoBERTa: Robustly Optimized Pretraining}
+
+Liu et al.\ \cite{liu2019roberta} performed a rigorous replication and ablation study of BERT's pre-training design choices, introducing \textbf{RoBERTa} (Robustly Optimized BERT Approach). RoBERTa demonstrated that BERT was significantly undertrained and identified five critical architectural and optimization enhancements:
+
+\begin{enumerate}
+    \item \textbf{Dynamic Masking:} While the original BERT implementation generated a single static mask pattern during data preprocessing (reused across all training epochs), RoBERTa generates a fresh, randomized masking pattern every time a sequence is fed into the network. This eliminates duplicate masked views and substantially improves representation diversity.
+    \item \textbf{Elimination of the NSP Objective:} Liu et al.\ systematically evaluated variants with and without the Next Sentence Prediction loss. They observed that removing the NSP loss slightly improved downstream sequence classification performance, especially when training with contiguous full-length text blocks of up to 512 tokens.
+    \item \textbf{Large-Batch Optimization:} RoBERTa scaled the training batch size from BERT's 256 sequences to 8,000 sequences using AdamW optimization. Large-batch training stabilized gradient updates and accelerated convergence across distributed clusters.
+    \item \textbf{Larger and More Diverse Corpora:} BERT was trained on approximately 16 GB of text (BooksCorpus and English Wikipedia). RoBERTa expanded this to over 160 GB of uncompressed text by incorporating CC-News (63 million English news articles extracted from Common Crawl), OpenWebText, and Stories. The inclusion of CC-News provides strong domain alignment with political journalism.
+    \item \textbf{Byte-Level BPE Tokenizer:} RoBERTa replaced BERT's 30,000-token character-level WordPiece vocabulary with a larger 50,265-token byte-level Byte-Pair Encoding (BPE) vocabulary, preventing out-of-vocabulary exceptions and enabling cleaner tokenization of journalistic text.
+\end{enumerate}
+
+Table~\ref{tab:bert_vs_roberta} summarizes the structural and training discrepancies between BERT-base and RoBERTa-base.
+
+\begin{table}[H]
+\centering
+\caption{Architectural and optimization comparison between BERT-base and RoBERTa-base}
+\label{tab:bert_vs_roberta}
+\begin{tabular}{@{} l l l @{}}
+\toprule
+\textbf{Feature} & \textbf{BERT-base \cite{devlin2019bert}} & \textbf{RoBERTa-base \cite{liu2019roberta}} \\
+\midrule
+Parameter Count        & 110 Million      & 125 Million \\
+Encoder Layers ($L$)   & 12               & 12 \\
+Hidden Dimension ($d$) & 768              & 768 \\
+Attention Heads ($h$)  & 12               & 12 \\
+Pre-training Data      & 16 GB (Wikipedia + Books) & 160 GB (+ CC-News, Stories) \\
+Masking Strategy       & Static           & Dynamic \\
+NSP Objective          & Enabled          & Removed \\
+Batch Size             & 256 sequences    & 8,000 sequences \\
+Vocabulary Size        & 30,522 (WordPiece)& 50,265 (Byte-level BPE) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Due to its domain-relevant pre-training on journalistic corpora (CC-News) and robust optimization, RoBERTa-base was selected as the foundational encoder for the NewsBias platform.
+
+\subsection{DistilBERT and Knowledge Distillation}
+
+Sanh et al.\ \cite{sanh2019distilbert} proposed DistilBERT to address the high latency and memory footprint of modern transformer models. Using knowledge distillation, a compact student model (6 transformer layers) is trained to mimic the complete output distribution of a larger teacher model (12 layers). The distillation loss combines triple objectives:
+
+\begin{equation}
+\mathcal{L}_{\text{distil}} = \alpha \mathcal{L}_{\text{ce}} + \beta \mathcal{L}_{\text{kd}} + \gamma \mathcal{L}_{\text{cos}}
+\label{eq:distil}
+\end{equation}
+
+where $\mathcal{L}_{\text{ce}}$ is supervised cross-entropy, $\mathcal{L}_{\text{kd}}$ is Kullback-Leibler divergence over softened teacher probabilities, and $\mathcal{L}_{\text{cos}}$ aligns hidden states via cosine distance. In this project, DistilRoBERTa was implemented as a fast local baseline; however, empirical evaluation confirmed that full RoBERTa-base achieved superior generalization on complex Indian political discourse.
+
+\section{Model Calibration and Focal Loss}
+
+\subsection{The Overconfidence Problem and Temperature Scaling}
+
+Modern deep neural networks, while achieving high classification accuracy, frequently produce overconfident probability estimates that do not reflect empirical likelihoods \cite{guo2017calibration}. In a safety-critical application such as political bias detection, an uncalibrated model that outputs 90\% confidence on an ambiguous text undermines reader trust and user autonomy.
+
+Guo et al.\ \cite{guo2017calibration} demonstrated that batch normalization, weight decay relaxation, and high model capacity contribute to this miscalibration. They evaluated post-hoc calibration strategies and identified \textit{Temperature Scaling} as the most effective parametric approach.
+
+Temperature scaling introduces a single learned scalar parameter $T > 0$ that scales the unnormalized logit vector $z \in \mathbb{R}^K$ before passing it to the softmax function:
+
+\begin{equation}
+\hat{p}_i = \frac{\exp(z_i / T)}{\sum_{j=1}^{K} \exp(z_j / T)}
+\label{eq:temperature}
+\end{equation}
+
+The optimization objective minimizes the Negative Log-Likelihood (NLL) on a held-out validation dataset:
+
+\begin{equation}
+T^* = \arg\min_T \; -\sum_{k=1}^{N} \log\left( \frac{\exp(z_{k, y_k} / T)}{\sum_{j=1}^K \exp(z_{k, j} / T)} \right)
+\label{eq:nll_optim}
+\end{equation}
+
+Because $T$ is applied uniformly across all classes, the relative ranking of logits is strictly preserved:
+\begin{equation}
+\arg\max_i (\hat{p}_i) = \arg\max_i (z_i) \quad \forall \; T > 0
+\end{equation}
+Thus, temperature scaling alters confidence estimates without degrading overall classification accuracy.
+
+Calibration quality is quantitatively evaluated using the \textbf{Expected Calibration Error (ECE)} \cite{guo2017calibration, niculescu2005predicting}. Predictions are grouped into $M$ equally spaced confidence bins $B_1, B_2, \ldots, B_M$. ECE is computed as the weighted average of the absolute difference between bin accuracy and bin confidence:
+
+\begin{equation}
+\text{ECE} = \sum_{m=1}^{M} \frac{|B_m|}{N} \Big| \text{acc}(B_m) - \text{conf}(B_m) \Big|
+\label{eq:ece}
+\end{equation}
+
+where $\text{acc}(B_m) = \frac{1}{|B_m|} \sum_{i \in B_m} \mathbf{1}(\hat{y}_i = y_i)$ and $\text{conf}(B_m) = \frac{1}{|B_m|} \sum_{i \in B_m} \hat{p}_i$.
+
+\subsection{Class Imbalance and Focal Loss}
+
+Indian news corpora exhibit pronounced class imbalance: factual and civic articles (\texttt{NOT\_POLITICAL}) occur far more frequently than overt \texttt{LEFT} or \texttt{RIGHT} ideological reporting. Standard categorical cross-entropy loss weights all samples equally:
+
+\begin{equation}
+\mathcal{L}_{\text{CE}}(p_t) = -\log(p_t)
+\label{eq:ce}
+\end{equation}
+
+where $p_t$ is the model's estimated probability for the ground-truth class. In imbalanced regimes, numerous easily classified negative samples dominate the gradient updates, drowning out the signal from rare, ambiguous classes.
+
+To resolve this, Lin et al.\ \cite{lin2017focal} proposed the \textbf{Focal Loss}, which introduces a dynamic modulating factor $(1 - p_t)^\gamma$:
+
+\begin{equation}
+\mathcal{L}_{\text{focal}}(p_t) = -\alpha_t (1 - p_t)^\gamma \log(p_t)
+\label{eq:focal}
+\end{equation}
+
+where $\gamma \ge 0$ is the tunable focusing parameter and $\alpha_t \in [0, 1]$ is a class-weighting factor. When a sample is misclassified and $p_t$ is small, the modulating factor $(1 - p_t)^\gamma$ approaches 1, preserving the loss magnitude. Conversely, when $p_t \to 1$ (well-classified easy samples), the factor approaches 0, down-weighting its gradient contribution.
+
+In our implementation, setting $\gamma = 1.5$ effectively prevented the dominant \texttt{NOT\_POLITICAL} class from overwhelming the political categories while avoiding gradient starvation on difficult borderline samples.
+
+\section{Sentence Embeddings and Semantic Similarity}
+
+\subsection{Bi-Encoder Architecture and Sentence-BERT}
+
+Grouping multi-source news articles covering the identical event requires computing dense semantic similarity across thousands of article pairs in real time. Standard cross-encoder architectures (e.g., feeding two concatenated articles into BERT simultaneously) require $O(N^2)$ forward passes, incurring unacceptable latency for live news streams.
+
+Reimers and Gurevych \cite{reimers2019sentence} introduced Sentence-BERT (SBERT), a siamese bi-encoder network that maps variable-length texts into fixed-dimensional semantic vector spaces. Once generated, vectors are compared via cosine distance:
+
+\begin{equation}
+\text{sim}(u, v) = \frac{u \cdot v}{\|u\|_2 \; \|v\|_2}
+\label{eq:cosine}
+\end{equation}
+
+In NewsBias, we utilize the pre-trained \texttt{sentence-transformers/all-MiniLM-L6-v2} model. Operating with 6 transformer layers and a 384-dimensional embedding space, it delivers exceptional semantic clustering accuracy while processing over 14,000 sentences per second on CPU hardware, enabling continuous real-time story clustering on a resource-constrained cloud server.
+
+\section{Limitations of Existing Work}
+
+Based on the literature review, the following key limitations are identified:
+
+\begin{enumerate}
+    \item \textbf{Western-Centric Models:} Nearly all existing bias detection systems are designed for Western (primarily American) media. The political taxonomies, training datasets, and evaluation benchmarks are specific to the Western context and fail to transfer to Indian journalism.
+
+    \item \textbf{No Attribution Bias Handling:} No existing system addresses the attribution bias problem, where quoted political speech is confused with the editorial stance of the publishing outlet. This is a particularly severe issue in Indian journalism, where political speeches are frequently quoted at length.
+
+    \item \textbf{Three-Class Limitation:} Most systems use a three-class taxonomy (LEFT, CENTER, RIGHT), lacking a NOT\_POLITICAL class for non-ideological content. This forces non-political articles (e.g., science, sports, infrastructure) onto a political spectrum where they do not belong.
+
+    \item \textbf{No Consumer-Facing Applications:} Existing research remains confined to academic publications and does not produce consumer-ready tools for everyday readers.
+
+    \item \textbf{Outlet-Level vs.\ Article-Level:} Commercial platforms like AllSides assign bias ratings at the outlet level, ignoring the fact that individual articles within the same outlet can exhibit different perspectives depending on the topic, reporter, and editorial decisions.
+\end{enumerate}
+
+\section{Need for the Proposed System}
+
+The limitations identified above establish a clear need for a purpose-built, India-specific media bias detection system with the following properties:
+
+\begin{enumerate}
+    \item \textbf{India-Specific Training:} The model must be trained on Indian news articles with a political taxonomy appropriate for the Indian context.
+    \item \textbf{Attribution Bias Resolution:} The system must distinguish between quoted speaker rhetoric and publisher editorial framing.
+    \item \textbf{Four-Class Taxonomy:} The classification must include a NOT\_POLITICAL class for non-ideological content.
+    \item \textbf{Article-Level Detection:} Bias must be predicted at the individual article level, not the outlet level.
+    \item \textbf{End-to-End Pipeline:} The system must cover the complete pipeline from data collection to mobile delivery, operating in real time.
+    \item \textbf{Multi-Perspective Presentation:} Articles covering the same event must be clustered and presented side by side, allowing readers to compare perspectives across outlets.
+\end{enumerate}
+
+The \textbf{NewsBias} system presented in this project addresses all six of these requirements.

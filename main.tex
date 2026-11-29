@@ -1,0 +1,360 @@
+% NewsBias: AI-Powered Multi-Perspective News Analysis & Bias Detection for India
+% B.Tech Major Project Report — JUET, Guna
+\documentclass[12pt,a4paper,oneside]{report}
+
+% ── Encoding & Fonts ──
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}            % Times New Roman body
+\usepackage{courier}             % Courier New for code
+
+% ── Page Geometry (JUET spec) ──
+\usepackage[left=3cm, right=2cm, top=2cm, bottom=2cm]{geometry}
+
+% ── Spacing ──
+\usepackage{setspace}
+\onehalfspacing                  % 1.5 line spacing
+
+% ── Graphics & Figures ──
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+\usepackage{float}
+\usepackage{subcaption}
+
+% ── Tables ──
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{longtable}
+\usepackage{tabularx}
+
+% ── Math ──
+\usepackage{amsmath}
+\usepackage{amssymb}
+
+% ── Code Listings ──
+\usepackage{listings}
+\lstset{
+  basicstyle=\footnotesize\ttfamily,
+  keywordstyle=\bfseries\color[rgb]{0.0,0.0,0.6},
+  commentstyle=\itshape\color[rgb]{0.25,0.5,0.35},
+  stringstyle=\color[rgb]{0.6,0.15,0.0},
+  breaklines=true,
+  numbers=left,
+  numberstyle=\tiny,
+  frame=single,
+  tabsize=4,
+  showstringspaces=false,
+  captionpos=b
+}
+
+\lstdefinelanguage{Kotlin}{
+  comment=[l]{//},
+  comment=[s]{/*}{*/},
+  keywords={abstract, as, break, by, catch, class, companion, const, constructor, continue, data, else, enum, false, final, finally, for, fun, get, if, import, in, inline, interface, internal, is, null, object, open, override, package, private, protected, public, return, sealed, set, super, suspend, this, throw, true, try, typealias, val, var, when, where, while},
+  morestring=[b]",
+  sensitive=true
+}
+
+% ── Hyperlinks ──
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+
+% ── Colors ──
+\usepackage{xcolor}
+
+% ── Algorithms ──
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+
+% ── Chapter Heading Format (JUET: 16pt, centered) ──
+\usepackage{titlesec}
+\titleformat{\chapter}[display]
+  {\normalfont\fontsize{16}{19}\bfseries\centering}
+  {\MakeUppercase{\chaptertitlename}\ \thechapter}{12pt}
+  {\fontsize{16}{19}\bfseries\centering}
+\titlespacing*{\chapter}{0pt}{-20pt}{12pt}
+
+% Section heading: 14pt
+\titleformat{\section}
+  {\normalfont\fontsize{14}{17}\bfseries}{\thesection}{1em}{}
+\titlespacing*{\section}{0pt}{6pt}{6pt}
+
+% Subsection heading: 13pt
+\titleformat{\subsection}
+  {\normalfont\fontsize{13}{16}\bfseries}{\thesubsection}{1em}{}
+\titlespacing*{\subsection}{0pt}{6pt}{6pt}
+
+% ── Paragraph spacing ──
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{1.5em}
+
+% ── Bibliography ──
+\usepackage[numbers,sort&compress]{natbib}
+
+% ── Caption formatting ──
+\usepackage{caption}
+\captionsetup{font=small, labelfont=bf}
+
+% ── Misc ──
+\usepackage{enumitem}
+\usepackage{pdfpages}
+
+% ── Page numbering centered (JUET spec) ──
+\usepackage{fancyhdr}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0pt}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\begin{document}
+
+% ── TITLE PAGE ──
+\begin{titlepage}
+\begin{center}
+\begin{singlespace}
+
+{\fontsize{18}{22}\selectfont \textbf{MULTI-SOURCE MEDIA BIAS ANALYSIS\\[6pt] AND NEWS AGGREGATION}}
+
+\vfill
+{\fontsize{14}{17}\selectfont A PROJECT REPORT}
+
+\vfill
+{\fontsize{14}{17}\selectfont \textit{Submitted by}}
+
+\vspace{0.4cm}
+{\fontsize{16}{19}\selectfont \textbf{Soham Ghosh (231b341)}}
+
+\vspace{0.6cm}
+{\fontsize{15}{18}\selectfont Under the guidance of: \textbf{Dr.\ Partha Sarathy Banerjee}}
+
+\vfill
+\includegraphics[width=3.2cm]{figures/juet_logo.png}
+
+\vspace{0.4cm}
+{\fontsize{13}{16}\selectfont November 2026}
+
+\vfill
+{\fontsize{13}{16}\selectfont \textit{Submitted in partial fulfillment for the award of the degree of}}
+
+\vspace{0.3cm}
+{\fontsize{15}{18}\selectfont \textbf{BACHELOR OF TECHNOLOGY}}
+
+\vspace{0.2cm}
+{\fontsize{13}{16}\selectfont IN}
+
+\vspace{0.2cm}
+{\fontsize{14}{17}\selectfont \textbf{COMPUTER SCIENCE \& ENGINEERING}}
+
+\vfill
+{\fontsize{14}{17}\selectfont Department of Computer Science \& Engineering\\[3pt]
+\textbf{JAYPEE UNIVERSITY OF ENGINEERING \& TECHNOLOGY}\\[2pt]
+A-B ROAD, RAGHOGARH, DT.\ GUNA -- 473226, M.P., INDIA}
+
+\end{singlespace}
+\end{center}
+\end{titlepage}
+
+% ── DECLARATION ──
+\newpage
+\thispagestyle{empty}
+\begin{center}
+{\fontsize{16}{19}\bfseries DECLARATION BY THE STUDENT}
+\end{center}
+\vspace{1cm}
+
+{\fontsize{14}{17}\selectfont
+I hereby declare that the work reported in the B.Tech.\ project entitled as \textbf{``Multi-Source Media Bias Analysis and News Aggregation''}, in partial fulfillment for the award of degree of Bachelor of Technology in Computer Science \& Engineering, submitted at Jaypee University of Engineering and Technology, Guna, as per best of my knowledge and belief there is no infringement of intellectual property right and copyright. In case of any violation I will solely be responsible.
+}
+
+\vspace{3cm}
+\begin{flushright}
+\textbf{Soham Ghosh}\\
+231b341\\
+Department of Computer Science and Engineering\\
+Jaypee University of Engineering and Technology\\
+Guna, M.P., India\\[0.5cm]
+Date:
+\end{flushright}
+
+% ── CERTIFICATE ──
+\newpage
+\thispagestyle{empty}
+\noindent\includegraphics[width=\textwidth]{figures/juet_letterhead.png}
+
+\vspace{0.8cm}
+\begin{center}
+{\fontsize{16}{19}\bfseries CERTIFICATE}
+\end{center}
+\vspace{0.8cm}
+
+{\fontsize{13}{17}\selectfont
+This is to certify that the work titled \textbf{``Multi-Source Media Bias Analysis and News Aggregation''} submitted by \textbf{Soham Ghosh (231b341)} in partial fulfillment for the award of degree of Bachelor of Technology in Computer Science \& Engineering of Jaypee University of Engineering \& Technology, Guna has been carried out under my supervision. As per best of my knowledge and belief there is no infringement of intellectual property right and copyright. Also, this work has not been submitted partially or wholly to any other University or Institute for the award of this or any other degree or diploma. In case of any violation, the concerned student will solely be responsible.
+}
+
+\vspace{2.5cm}
+\begin{flushleft}
+Signature of Supervisor\\[1.8cm]
+\textbf{Dr.\ Partha Sarathy Banerjee}\\
+Designation: Project Mentor / Guide\\[0.5cm]
+Date:
+\end{flushleft}
+
+% ── ACKNOWLEDGEMENT ──
+\newpage
+\thispagestyle{empty}
+\begin{center}
+{\fontsize{16}{19}\bfseries ACKNOWLEDGEMENT}
+\end{center}
+\vspace{1cm}
+
+{\fontsize{14}{17}\selectfont
+I would like to express my sincere gratitude to my project supervisor, \textbf{Dr.\ Partha Sarathy Banerjee}, for his invaluable guidance, constant encouragement, and constructive feedback throughout this project. His expertise in the areas of machine learning and natural language processing has been instrumental in shaping the direction of this work.
+
+I am grateful to the Department of Computer Science \& Engineering at Jaypee University of Engineering \& Technology, Guna, for providing the necessary infrastructure and academic environment to carry out this research.
+
+I also acknowledge the open-source community, particularly the developers of Hugging Face Transformers, PyTorch, FastAPI, and Jetpack Compose, whose excellent libraries and frameworks made this project possible.
+
+Finally, I extend my heartfelt thanks to my family and friends for their unwavering support and motivation throughout the duration of this project.
+}
+
+\vspace{3cm}
+\begin{flushright}
+\textbf{Soham Ghosh}\\
+231b341\\
+Date: \today
+\end{flushright}
+
+% ── ABSTRACT ──
+\newpage
+\thispagestyle{empty}
+\begin{center}
+{\fontsize{16}{19}\bfseries ABSTRACT}
+\end{center}
+\vspace{1cm}
+
+{\fontsize{14}{17}\selectfont
+Political journalism in India is characterized by diverse editorial perspectives across numerous national and regional news outlets. Readers often struggle to identify the ideological leaning of individual news articles, making it difficult to obtain a balanced understanding of current events. This project presents \textbf{NewsBias} (Multi-Source Media Bias Analysis and News Aggregation), an end-to-end AI-powered platform for multi-perspective news analysis and bias detection tailored specifically for Indian journalism.
+
+The system operates through a seven-stage pipeline. First, an automated ingestion daemon continuously collects articles from over 20 live RSS feeds of major Indian news outlets. Second, a dual-pass LLM-based silver labeling process generates training annotations with verified inter-annotator agreement (Cohen's $\kappa = 0.828$). Third, a domain-adapted RoBERTa-base model is fine-tuned with focal loss on a curated dataset of 3,508 articles for four-way political bias classification (LEFT, CENTER, RIGHT, and NOT\_POLITICAL), achieving 67.2\% accuracy and 0.609 Macro $F_1$ on a publisher-held-out gold test set. Fourth, post-hoc temperature scaling ($T = 1.20$) calibrates model confidence. Fifth, a custom attribution bias resolver separates speaker rhetoric from publisher editorial framing. Sixth, semantic story clustering groups articles from different outlets covering the same event using sentence embeddings and cosine similarity. Seventh, a FastAPI backend deployed on AWS EC2 serves the entire pipeline to a native Android application built with Kotlin, Jetpack Compose, and Material Design 3.
+
+The Android client provides real-time category filtering, multi-source bias distribution bars, outlet perspective comparisons, and sourcing rigor transparency. The model weights (475 MB) are publicly hosted on Hugging Face, and the application supports in-app OTA self-updates via GitHub Releases.
+}
+
+% ── TABLE OF CONTENTS ──
+\newpage
+\begin{singlespace}
+\tableofcontents
+\end{singlespace}
+
+% ── LIST OF FIGURES ──
+\newpage
+\listoffigures
+
+% ── LIST OF TABLES ──
+\newpage
+\listoftables
+
+% ── LIST OF ABBREVIATIONS ──
+\newpage
+\begin{center}
+{\fontsize{16}{19}\bfseries LIST OF SYMBOLS AND ACRONYMS}
+\end{center}
+\vspace{0.5cm}
+
+\begin{longtable}{@{} p{4cm} p{10cm} @{}}
+\toprule
+\textbf{Abbreviation} & \textbf{Full Form} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Abbreviation} & \textbf{Full Form} \\
+\midrule
+\endhead
+AI      & Artificial Intelligence \\
+API     & Application Programming Interface \\
+APK     & Android Package Kit \\
+AWS     & Amazon Web Services \\
+BERT    & Bidirectional Encoder Representations from Transformers \\
+CNN     & Convolutional Neural Network \\
+CSE     & Computer Science \& Engineering \\
+DI      & Dependency Injection \\
+EC2     & Elastic Compute Cloud \\
+ECE     & Expected Calibration Error \\
+$F_1$   & F1 Score (Harmonic Mean of Precision and Recall) \\
+GPU     & Graphics Processing Unit \\
+HF      & Hugging Face \\
+HTTP    & HyperText Transfer Protocol \\
+JSON    & JavaScript Object Notation \\
+$\kappa$& Cohen's Kappa Coefficient \\
+LLM     & Large Language Model \\
+LSTM    & Long Short-Term Memory \\
+ML      & Machine Learning \\
+MVVM    & Model-View-ViewModel \\
+NLL     & Negative Log-Likelihood \\
+NLP     & Natural Language Processing \\
+OOM     & Out of Memory \\
+OTA     & Over-The-Air \\
+REST    & Representational State Transfer \\
+RoBERTa & A Robustly Optimized BERT Pretraining Approach \\
+RSS     & Really Simple Syndication \\
+SHA     & Secure Hash Algorithm \\
+SQLite  & Structured Query Language (Lightweight) \\
+$T$     & Temperature (Calibration Parameter) \\
+TF-IDF  & Term Frequency--Inverse Document Frequency \\
+UI      & User Interface \\
+URL     & Uniform Resource Locator \\
+WAL     & Write-Ahead Logging \\
+\bottomrule
+\end{longtable}
+
+% ══════════════════════════════════════════════════════════════════════════════
+% CHAPTERS
+% ══════════════════════════════════════════════════════════════════════════════
+\input{chapters/ch1_introduction}
+\input{chapters/ch2_literature_review}
+\input{chapters/ch3_system_design}
+\input{chapters/ch4_implementation}
+\input{chapters/ch5_results}
+\input{chapters/ch6_conclusion}
+
+% ══════════════════════════════════════════════════════════════════════════════
+% REFERENCES
+% ══════════════════════════════════════════════════════════════════════════════
+\clearpage
+\addcontentsline{toc}{chapter}{References}
+\bibliographystyle{IEEEtranN}
+\bibliography{references}
+
+% ══════════════════════════════════════════════════════════════════════════════
+% APPENDICES
+% ══════════════════════════════════════════════════════════════════════════════
+\appendix
+\input{chapters/appendix}
+
+% ══════════════════════════════════════════════════════════════════════════════
+% PERSONAL DETAILS (JUET requirement — last page)
+% ══════════════════════════════════════════════════════════════════════════════
+\newpage
+\thispagestyle{empty}
+\begin{center}
+{\fontsize{16}{19}\bfseries Personal Details}
+\end{center}
+\vspace{1cm}
+
+\begin{center}
+\begin{tabular}{p{4.5cm} p{5.5cm} p{3.5cm}}
+\toprule
+\textbf{Field} & \textbf{Details} & \textbf{Photograph} \\
+\midrule
+Name & Soham Ghosh & \multirow{4}{*}{\includegraphics[width=3cm]{figures/uniform_passport.png}} \\[6pt]
+Enrollment Number & 231b341 & \\[6pt]
+Programme & B.Tech CSE & \\[6pt]
+Batch & 2027 & \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\end{document}
+

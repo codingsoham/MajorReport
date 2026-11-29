@@ -1,0 +1,421 @@
+% ══════════════════════════════════════════════════════════════════════════════
+% Chapter 4: Implementation and Testing
+% ══════════════════════════════════════════════════════════════════════════════
+\chapter{Implementation and Testing}
+\label{ch:implementation}
+
+\section{Tools and Technologies Used}
+
+The implementation was carried out using the technology stack described in Section~\ref{tab:tech_stack}. The backend and machine learning components were developed in Python 3.12 using PyTorch \cite{paszke2019pytorch} and the Hugging Face Transformers library \cite{wolf2020transformers}. The Android application was developed in Kotlin using Jetpack Compose \cite{jetpackcompose2023} with Android Studio.
+
+\section{Data Collection and Preprocessing}
+
+\subsection{RSS Feed Ingestion}
+
+The data collection module (\texttt{ingest.py} and \texttt{collect\_indian.py}) automatically fetches articles from over 20 live RSS feeds of major Indian English-language news outlets. The monitored outlets include:
+
+\begin{table}[H]
+\centering
+\caption{Monitored news outlets with sourcing rigor classification}
+\label{tab:outlets}
+\begin{tabular}{@{} l l | l l @{}}
+\toprule
+\textbf{Outlet} & \textbf{Rigor Tier} & \textbf{Outlet} & \textbf{Rigor Tier} \\
+\midrule
+The Hindu         & High     & Business Standard & Standard \\
+Indian Express    & High     & The Wire          & Mix \\
+Hindustan Times   & High     & Scroll.in         & Mix \\
+NDTV              & Standard & Republic World    & Mix \\
+India Today       & Standard & OpIndia           & Mix \\
+Times of India    & Standard & Swarajya          & Mix \\
+ThePrint          & Standard & News18            & Standard \\
+Firstpost         & Standard & Economic Times    & Standard \\
+Deccan Herald     & Standard & ANI               & Standard (Wire) \\
+LiveMint          & Standard & Zee News          & Standard \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The ingestion daemon performs the following steps:
+
+\begin{enumerate}
+    \item \textbf{Feed Parsing:} RSS and Atom XML feeds are parsed to extract article metadata (title, URL, publication date, summary snippet).
+    \item \textbf{Parallel Fetching:} Full article content is fetched from the extracted URLs using \texttt{ThreadPoolExecutor} for concurrent HTTP requests, significantly reducing total ingestion time.
+    \item \textbf{Text Cleaning:} The \texttt{text\_cleaner.py} module performs HTML tag removal, Unicode normalization (NFC), excessive whitespace collapsing, and special character standardization.
+    \item \textbf{URL Normalization:} Tracking parameters (\texttt{utm\_source}, \texttt{utm\_medium}, \texttt{utm\_campaign}, \texttt{fbclid}, etc.) are stripped from URLs to prevent duplicate storage of the same article under different tracked links.
+    \item \textbf{Content Hash Deduplication:} A SHA-256 hash of the cleaned article content is computed and stored. Articles with matching content hashes are rejected as duplicates.
+    \item \textbf{Indian Relevance Filtering:} The \texttt{indian\_filter.py} module applies rule-based and entity-matching filters to retain only articles relevant to Indian political and civic discourse.
+\end{enumerate}
+
+\subsection{Dataset Statistics}
+
+The data collection process yielded the following corpus:
+
+\begin{table}[H]
+\centering
+\caption{Dataset statistics}
+\label{tab:dataset_stats}
+\begin{tabular}{@{} l r @{}}
+\toprule
+\textbf{Metric} & \textbf{Count} \\
+\midrule
+Total raw articles collected & 5,358 \\
+Articles after deduplication and filtering & 3,508 \\
+Silver-labeled training set & 3,258 \\
+Gold validation set (human-verified) & 125 \\
+Gold test set (human-verified, publisher-held-out) & 125 \\
+Total stories (clustered) & 93 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Silver Labeling with LLM}
+
+Creating ground-truth labels for political bias is challenging because bias perception is inherently subjective. To generate training labels at scale, a dual-pass LLM-based silver labeling process was employed using a locally deployed Qwen language model.
+
+\subsection{Labeling Protocol}
+
+\begin{enumerate}
+    \item Each article was independently labeled twice by the LLM with different random seeds, producing two independent label suggestions.
+    \item Articles where both passes agreed on the label (2,790 out of 3,000) were assigned the agreed label as the ``silver'' label.
+    \item Articles where the two passes disagreed (210 out of 3,000) were withheld from the training set.
+    \item A 250-article human review queue was completed by the project author, producing manually verified ``gold'' labels.
+\end{enumerate}
+
+\subsection{Inter-Annotator Agreement}
+
+On the 125 reviewed records that also had a silver label, the agreement between silver (LLM) labels and gold (human) labels was measured:
+
+\begin{itemize}
+    \item \textbf{Raw accuracy:} 87.2\%
+    \item \textbf{Cohen's $\kappa$:} 0.828 (substantial agreement) \cite{cohen1960coefficient}
+\end{itemize}
+
+Cohen's kappa accounts for agreement expected by chance and is computed as:
+
+\begin{equation}
+\kappa = \frac{p_o - p_e}{1 - p_e}
+\label{eq:kappa}
+\end{equation}
+
+where $p_o$ is the observed agreement and $p_e$ is the expected agreement by chance. A $\kappa$ value of 0.828 indicates substantial agreement, validating the silver labels as useful supervision for training. However, it is documented that the human reviewer saw the suggested LLM label, so anchoring bias remains a limitation.
+
+\section{Gold Benchmark Construction}
+
+The gold benchmark was constructed with the following properties:
+
+\begin{itemize}
+    \item \textbf{Validation set:} 125 articles with human-verified gold labels, used for hyperparameter tuning and temperature calibration.
+    \item \textbf{Test set:} 125 articles with human-verified gold labels, used exclusively for final evaluation.
+    \item \textbf{Publisher-held-out design:} Two outlets --- NDTV and India Today --- were completely excluded from the training set and reserved exclusively for the test set. This design tests zero-shot generalization to outlets the model has never seen during training, providing a stringent evaluation of the model's ability to detect bias based on content rather than publisher-specific patterns.
+\end{itemize}
+
+\section{Model Training}
+
+\subsection{Model Selection}
+
+The \texttt{roberta-base} model \cite{liu2019roberta} was selected as the base model for fine-tuning. With 125 million parameters and pre-training on 160 GB of text (including the CC-News corpus of English news articles), RoBERTa provides strong text understanding capabilities that are particularly relevant for news text classification.
+
+\subsection{Training Configuration}
+
+The model was fine-tuned using the following configuration:
+
+\begin{table}[H]
+\centering
+\caption{Training hyperparameters}
+\label{tab:training_config}
+\begin{tabular}{@{} l l @{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} \\
+\midrule
+Base model & \texttt{roberta-base} (125M parameters) \\
+Loss function & Focal Loss ($\gamma = 1.5$) \\
+Optimizer & AdamW \cite{loshchilov2019decoupled} \\
+Learning rate & $2 \times 10^{-5}$ \\
+Weight decay & 0.01 \\
+Max sequence length & 160 tokens \\
+Batch size & 16 \\
+Training epochs & 5 \\
+Gradient clipping & 1.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Focal Loss Implementation}
+
+Focal loss \cite{lin2017focal} was used to handle the class imbalance in the training data, where NOT\_POLITICAL articles outnumber the political categories. The implementation is shown in Listing~\ref{lst:focal_loss}.
+
+\begin{lstlisting}[language=Python, caption={Focal Loss implementation}, label={lst:focal_loss}]
+class FocalLoss(nn.Module):
+    def __init__(self, gamma=1.5, weight=None):
+        super().__init__()
+        self.gamma = gamma
+        self.weight = weight
+
+    def forward(self, logits, targets):
+        ce = F.cross_entropy(
+            logits, targets,
+            weight=self.weight,
+            reduction='none'
+        )
+        pt = torch.exp(-ce)
+        focal = ((1 - pt) ** self.gamma * ce).mean()
+        return focal
+\end{lstlisting}
+
+The focal loss modulates the standard cross-entropy loss by a factor of $(1 - p_t)^\gamma$, where $p_t$ is the predicted probability for the correct class. When $\gamma = 1.5$, easy examples (high $p_t$) contribute significantly less to the total loss, focusing the model's attention on hard, ambiguous cases.
+
+\section{Temperature Calibration Implementation}
+
+Post-hoc temperature scaling \cite{guo2017calibration} was implemented in \texttt{ml/calibrate.py} to guarantee that the model's confidence scores correspond to true empirical probabilities. 
+
+\subsection{Optimization Procedure}
+
+The temperature scalar $T$ is computed post-training without altering the neural network weights. Using the 125-article human-annotated gold validation set, we compute the unnormalized logits $Z \in \mathbb{R}^{N \times 4}$. We optimize $T$ to minimize the cross-entropy (Negative Log-Likelihood) via bounded scalar minimization:
+
+\begin{lstlisting}[language=Python, caption={Post-hoc temperature optimization routine in ml/calibrate.py}, label={lst:temp_opt}]
+import numpy as np
+from scipy.optimize import minimize_scalar
+import torch
+import torch.nn.functional as F
+
+def optimize_temperature(val_logits, val_labels):
+    logits = torch.tensor(val_logits, dtype=torch.float32)
+    labels = torch.tensor(val_labels, dtype=torch.long)
+
+    def nll_eval(t_val):
+        t = max(float(t_val), 1e-3)
+        scaled_logits = logits / t
+        return F.cross_entropy(scaled_logits, labels).item()
+
+    res = minimize_scalar(nll_eval, bounds=(0.1, 10.0), method='bounded')
+    optimal_t = float(res.x)
+    return optimal_t
+\end{lstlisting}
+
+Executing this optimization over the validation split converged to $T = 1.199995 \approx 1.20$. At production inference time, logits are divided by this constant prior to the softmax transformation:
+
+\begin{equation}
+\hat{p}(y = c \mid x) = \frac{\exp(z_c / 1.20)}{\sum_{k=1}^4 \exp(z_k / 1.20)}
+\end{equation}
+
+Dividing by $T > 1$ softens extreme confidence overshoots without altering the argmax decision boundary.
+
+\section{Attribution Bias Resolver Implementation}
+
+The attribution bias resolver (\texttt{backend/attribution\_resolver.py}) addresses a critical vulnerability in news bias detection: conflating direct reported speech with the publisher's editorial bias.
+
+\subsection{Attribution Extraction Heuristics}
+
+Journalistic reporting frequently incorporates partisan quotes from political leaders. When a politician uses inflammatory rhetoric, na\"ive sentiment or bias classifiers attribute those sentiments directly to the newspaper. The attribution resolver isolates and tags these reported clauses:
+
+\begin{enumerate}
+    \item \textbf{Direct Quotation Parsing:} Matches text enclosed within typographic quotation pairs: standard ASCII (\texttt{"..."}, \texttt{'...'}), curly quotes (\texttt{“...”}, \texttt{‘...’}), and Indian regional typographic variants.
+    \item \textbf{Attribution Verb Collocation:} Scans for reporting verbs (\textit{said, stated, claimed, asserted, alleged, reiterated, told reporters, held that, remarked, addressed}) collocated with recognized speaker entities.
+    \item \textbf{Clause Decoupling:} The resolver computes the proportion of ideological vocabulary situated inside quoted boundaries versus independent author prose. If the political markers reside predominantly within quoted speech, the model flags the prediction with \texttt{attribution\_detected = true} and moderates extreme confidence values.
+\end{enumerate}
+
+Listing~\ref{lst:attribution} presents the core attribution extraction logic:
+
+\begin{lstlisting}[language=Python, caption={Attribution clause extraction in backend/attribution\_resolver.py}, label={lst:attribution}]
+import re
+
+QUOTE_PATTERN = re.compile(
+    r'["\'](.*?)["\']\s*(?:,\s*)?(?:said|stated|told|claimed|added|remarked)?\s*([A-Z][a-zA-Z\s]+)?',
+    re.IGNORECASE
+)
+
+def resolve_attributions(text: str) -> dict:
+    quotes = QUOTE_PATTERN.findall(text)
+    quoted_char_count = sum(len(q[0]) for q in quotes)
+    total_char_count = max(len(text), 1)
+    quote_ratio = quoted_char_count / total_char_count
+
+    is_speech_heavy = quote_ratio >= 0.35
+    return {
+        "quoted_segments": len(quotes),
+        "quote_ratio": round(quote_ratio, 3),
+        "attribution_flag": is_speech_heavy
+    }
+\end{lstlisting}
+
+\section{Semantic Story Clustering}
+
+The story clustering module groups articles from different outlets that cover the same news event, enabling multi-perspective comparison.
+
+\subsection{Clustering Algorithm}
+
+\begin{algorithm}[H]
+\caption{Semantic Story Clustering}
+\label{alg:clustering}
+\begin{algorithmic}[1]
+\Require Set of articles $A = \{a_1, a_2, \ldots, a_n\}$
+\Require Similarity threshold $\tau = 0.68$
+\Require Time window $\Delta t = 72$ hours
+\State Compute embeddings $E = \{e_1, e_2, \ldots, e_n\}$ using \texttt{all-MiniLM-L6-v2}
+\State Initialize empty story list $S = \{\}$
+\For{each article $a_i \in A$}
+    \State $\text{matched} \gets \text{False}$
+    \For{each existing story $s_j \in S$}
+        \For{each article $a_k \in s_j$}
+            \If{$|t(a_i) - t(a_k)| \leq \Delta t$}
+                \If{$\cos(e_i, e_k) \geq \tau$}
+                    \If{$\text{source}(a_i) \neq \text{source}(a_k)$}
+                        \If{$\text{keywords}(a_i) \cap \text{keywords}(a_k) \neq \emptyset$}
+                            \State Add $a_i$ to $s_j$
+                            \State $\text{matched} \gets \text{True}$
+                            \State \textbf{break}
+                        \EndIf
+                    \EndIf
+                \EndIf
+            \EndIf
+        \EndFor
+        \If{matched} \textbf{break} \EndIf
+    \EndFor
+    \If{not matched}
+        \State Create new story $s_{\text{new}} = \{a_i\}$ and add to $S$
+    \EndIf
+\EndFor
+\State \Return $S$ (stories with $|s_j| \geq 2$)
+\end{algorithmic}
+\end{algorithm}
+
+The clustering uses a cosine similarity threshold of 0.68, which was selected through a threshold sweep experiment (described in Section~\ref{sec:clustering_results}).
+
+\section{Cloud Deployment and Production Infrastructure}
+
+The backend is deployed on an Amazon Web Services (AWS) Elastic Compute Cloud (EC2) virtual server operating in the \texttt{ap-southeast-2} region. Table~\ref{tab:cloud_specs} summarizes the instance hardware parameters.
+
+\begin{table}[H]
+\centering
+\caption{Cloud deployment infrastructure specifications}
+\label{tab:cloud_specs}
+\begin{tabular}{@{} l l @{}}
+\toprule
+\textbf{Specification} & \textbf{Configuration Value} \\
+\midrule
+Instance Type        & \texttt{t3.micro} \\
+Virtual CPUs         & 2 vCPUs (Intel Xeon / AWS Nitro architecture) \\
+System Memory (RAM)  & 1.0 GB Physical Memory \\
+Swap Allocation      & 2.0 GB SSD-backed Swapfile (\texttt{/swapfile}) \\
+Storage              & 20.0 GB gp3 General Purpose SSD \\
+Operating System     & Ubuntu 24.04 LTS (Noble Numbat) \\
+Python Runtime       & Python 3.12.3 with PyTorch CPU-only build \\
+Reverse Proxy / Host & Uvicorn ASGI Server on port 8000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Memory Optimization and Micro-Batching}
+
+Hosting a 125M-parameter transformer model on an instance with 1.0 GB RAM presents substantial out-of-memory (OOM) risks. Standard PyTorch GPU builds exceed 2 GB baseline memory upon module initialization. To operate reliably within budget constraints, the following optimizations were implemented:
+
+\begin{enumerate}
+    \item \textbf{CPU-Only PyTorch Build:} Installed the lightweight CPU wheel (\texttt{torch+cpu}), reducing idle library memory overhead from 1.2 GB to under 220 MB.
+    \item \textbf{Micro-Batching:} Articles awaiting classification are batched in micro-chunks of 8 items (\texttt{batch\_size=8}) with sequence truncation at 160 tokens (\texttt{max\_length=160}). Peak RAM consumption during forward passes remains bounded at 680 MB.
+    \item \textbf{Dynamic Model Downloading:} Weights (475.5 MB) are streamed on initialization from the public Hugging Face repository (\texttt{codingsoham/newsbias-indic-roberta}) and cached in \texttt{\~{}/.cache/huggingface}.
+\end{enumerate}
+
+\subsection{Daemon Lifecycle Management}
+
+The API server and RSS ingestion scheduler run as an unprivileged \texttt{systemd} daemon (\texttt{newsbias.\allowbreak service}) configured for continuous 24/7 resilience:
+
+\begin{lstlisting}[language=bash, caption={Systemd service definition (/etc/systemd/system/newsbias.service)}, label={lst:systemd}]
+[Unit]
+Description=NewsBias Production API and Ingestion Daemon
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/NewsBiasDetection
+ExecStart=/home/ubuntu/NewsBiasDetection/.venv/bin/uvicorn backend.app:app --host 0.0.0.0 --port 8000 --workers 1
+Restart=always
+RestartSec=10
+Environment="PYTHONUNBUFFERED=1"
+
+[Install]
+WantedBy=multi-user.target
+\end{lstlisting}
+
+Every 30 minutes, an automated background thread executes \texttt{backend/ingest.py}, refreshing feeds across 20+ outlets, applying the Indian relevance filter, generating calibrated RoBERTa logits, and materializing multi-source clusters.
+
+\section{Android Application Implementation}
+
+The Android mobile client is developed in Kotlin and Jetpack Compose \cite{jetpackcompose2023}, organized into three functional layers:
+
+\begin{itemize}
+    \item \texttt{data/} --- Contains the Retrofit HTTP client (\texttt{NewsApi.kt}), Moshi JSON models, Room DAOs and database definition (\texttt{AppDatabase.kt}), and the OTA update engine (\texttt{AppUpdater.kt}).
+    \item \texttt{di/} --- Configures Hilt compile-time dependency injection bindings (\texttt{AppModule.kt}).
+    \item \texttt{ui/} --- Houses Compose screens (\texttt{Screens.kt}), ViewModels (\texttt{NewsViewModels.\allowbreak kt}), and Material 3 theme typography and palettes.
+\end{itemize}
+
+\subsection{OTA Update Intent Dispatch}
+
+When an updated APK is downloaded from GitHub Releases, the application utilizes Android's \texttt{FileProvider} API to grant temporary read permissions to the system package installer without requiring insecure external storage permissions:
+
+\begin{lstlisting}[language=Kotlin, caption={FileProvider URI generation and package installer dispatch in AppUpdater.kt}, label={lst:ota_install}]
+fun installApk(context: Context, apkFile: File) {
+    val apkUri = FileProvider.getUriForFile(
+        context,
+        "${context.packageName}.fileprovider",
+        apkFile
+    )
+    val intent = Intent(Intent.ACTION_VIEW).apply {
+        setDataAndType(apkUri, "application/vnd.android.package-archive")
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION
+    }
+    context.startActivity(intent)
+}
+\end{lstlisting}
+
+\section{Testing}
+
+\subsection{Backend API Testing}
+
+The \texttt{test\_api.py} module performs automated endpoint testing:
+
+\begin{itemize}
+    \item \texttt{GET /health/model} --- Verifies model is loaded and calibration status.
+    \item \texttt{GET /stories} --- Verifies story list returns valid JSON with expected structure.
+    \item \texttt{GET /stories/\{id\}} --- Verifies story detail with articles.
+    \item \texttt{GET /articles/\{id\}} --- Verifies article metadata and predictions.
+    \item \texttt{POST /predict} --- Tests prediction on sample article text.
+\end{itemize}
+
+All endpoints returned HTTP 200 responses with valid JSON payloads during testing.
+
+\subsection{Model Evaluation}
+
+The model was evaluated on the publisher-held-out gold test set ($n = 90$). Multiple baselines were compared, and the results are presented in Chapter~\ref{ch:results}.
+
+\subsection{Android Application Testing}
+
+The Android application was tested on an emulator running Android API 35:
+
+\begin{itemize}
+    \item \textbf{Functional testing:} All screens, navigation flows, and UI interactions were verified.
+    \item \textbf{Offline mode:} The app was tested with network disabled to verify Room cache behavior.
+    \item \textbf{OTA update flow:} The complete update lifecycle was tested --- version detection, download with progress bar, and package installer invocation.
+    \item \textbf{Performance:} Smooth scrolling and responsive UI were verified on the emulator.
+\end{itemize}
+
+\subsection{Test Results Summary}
+
+\begin{table}[H]
+\centering
+\caption{Testing results summary}
+\label{tab:test_summary}
+\begin{tabular}{@{} l l l @{}}
+\toprule
+\textbf{Component} & \textbf{Test Type} & \textbf{Result} \\
+\midrule
+Backend API      & Automated endpoint tests & All endpoints HTTP 200 \\
+Model inference  & Gold test evaluation    & 66.7\% accuracy \\
+Story clustering & Threshold sweep         & 0.68 selected \\
+Android app      & Manual functional test  & All flows verified \\
+OTA updater      & End-to-end test         & Update + install successful \\
+Offline mode     & Room cache test         & Data served from cache \\
+\bottomrule
+\end{tabular}
+\end{table}

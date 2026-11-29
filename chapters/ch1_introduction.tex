@@ -1,0 +1,89 @@
+% ══════════════════════════════════════════════════════════════════════════════
+% Chapter 1: Introduction
+% ══════════════════════════════════════════════════════════════════════════════
+\chapter{Introduction}
+\label{ch:introduction}
+
+\section{Background of the Study}
+
+The Indian media landscape is one of the most diverse and complex in the world. With over 20 major English-language national news outlets --- including \textit{The Hindu}, \textit{NDTV}, \textit{Indian Express}, \textit{Times of India}, \textit{Hindustan Times}, \textit{ThePrint}, \textit{Firstpost}, and \textit{India Today} --- readers are exposed to a wide spectrum of editorial perspectives on every significant political event. Each outlet operates under distinct editorial policies, ownership structures, and ideological orientations that subtly shape the framing, emphasis, and narrative of their news coverage.
+
+The rapid growth of digital news consumption in India has made this problem more acute. According to industry reports, India has over 900 million internet users, and a significant fraction relies on online news portals and mobile applications as their primary source of information. Unlike traditional print media where readers might be loyal to a single newspaper, digital news consumers encounter articles from multiple sources through social media feeds, search engines, and news aggregators --- often without understanding the editorial perspective behind each piece.
+
+This information asymmetry creates a critical challenge: readers consume news without awareness of the potential ideological framing embedded within the coverage. An article about a parliamentary debate, an economic policy, or a social justice issue may be reported very differently by outlets with different editorial orientations. Without tools to highlight these differences, readers may form opinions based on a single perspective, mistaking it for objective reporting.
+
+Platforms such as \textit{Ground News} \cite{groundnews2023} and \textit{AllSides} \cite{allsides2023} have attempted to address this problem in the Western context, particularly for American media. Ground News aggregates news from multiple sources and provides a visual ``bias distribution'' showing how left-leaning, center, and right-leaning outlets cover the same story. AllSides provides curated media bias ratings based on editorial review, blind surveys, and community feedback. However, both platforms are designed exclusively for Western media ecosystems and are fundamentally unsuitable for Indian journalism due to the following reasons:
+
+\begin{enumerate}[label=(\roman*)]
+    \item \textbf{Different Political Spectrum:} Indian politics cannot be mapped onto the American liberal--conservative axis. The Indian political landscape involves coalition dynamics, caste-based politics, regional parties, and ideological dimensions (secularism vs.\ communalism, economic liberalization vs.\ socialism) that are absent from Western models.
+    \item \textbf{Language and Context:} Indian political discourse uses terminology, references, and frameworks that are specific to the subcontinent. A model trained on American media would fail to recognize the significance of terms like ``Hindutva,'' ``secularism'' (which carries different connotations in India), or ``reservation policy.''
+    \item \textbf{Attribution Complexity:} Indian political journalism frequently quotes politicians at length, and na\"ive bias detection models confuse the rhetoric of the quoted speaker with the editorial stance of the newspaper.
+\end{enumerate}
+
+These gaps motivate the development of a purpose-built, India-specific news bias detection and multi-perspective analysis platform --- which is the focus of this project.
+
+\section{Problem Statement}
+
+Despite the growing need for media literacy tools in India, no automated system currently exists for detecting political bias in Indian news articles. The specific problems addressed by this project are:
+
+\begin{enumerate}
+    \item \textbf{Absence of India-Specific Bias Detection:} Existing automated media bias systems \cite{baly2020detect, budak2016fair, fan2019plain} are trained on Western media datasets and political taxonomies. When applied to Indian news articles, these models produce unreliable results because they lack understanding of the Indian political context, party dynamics, and editorial conventions.
+
+    \item \textbf{The Attribution Bias Problem:} When a newspaper like \textit{The Hindu} or \textit{Times of India} objectively reports a politician's partisan speech --- quoting the speaker verbatim inside quotation marks --- na\"ive sentiment and bias models flag the \textit{newspaper} as partisan because the text contains politically charged rhetoric. This conflation of speaker rhetoric with publisher editorial stance is a fundamental flaw in existing approaches that has not been addressed in the literature.
+
+    \item \textbf{Lack of Non-Political Gating:} Most media bias systems \cite{baly2020detect, chen2020detecting} use a three-class taxonomy (LEFT, CENTER, RIGHT), forcing every article onto a political spectrum. However, a significant portion of news coverage --- scientific achievements, infrastructure projects, sports, civic updates --- is genuinely non-political and should not be artificially assigned a partisan label.
+
+    \item \textbf{No Mobile-First Consumer Application:} Even where bias detection research exists, it remains confined to academic papers and command-line tools. There is no consumer-facing mobile application that delivers multi-perspective news analysis to everyday readers in real time.
+\end{enumerate}
+
+\section{Objectives}
+
+The primary objectives of this project are:
+
+\begin{enumerate}
+    \item To design and implement an automated RSS feed ingestion system that continuously collects news articles from over 20 major Indian English-language news outlets.
+
+    \item To create a curated and labeled dataset of Indian news articles with verified inter-annotator agreement for political bias classification.
+
+    \item To fine-tune a transformer-based language model (RoBERTa) for four-way political bias classification --- LEFT, CENTER, RIGHT, and NOT\_POLITICAL --- specifically adapted for Indian journalism.
+
+    \item To implement a novel attribution bias resolver that separates quoted speaker rhetoric from publisher editorial framing, reducing false positive bias classifications.
+
+    \item To develop a semantic story clustering engine that groups articles from different outlets covering the same event, enabling multi-perspective comparison.
+
+    \item To deploy a production-grade REST API on cloud infrastructure (AWS EC2) with continuous 24/7 automated ingestion and prediction.
+
+    \item To build a native Android mobile application with Material Design 3, offline support, and in-app over-the-air (OTA) updates that delivers the multi-perspective analysis to end users.
+\end{enumerate}
+
+\section{Scope of the Project}
+
+The scope of this project encompasses the following:
+
+\begin{itemize}
+    \item \textbf{News Sources:} The system monitors over 20 major English-language Indian news outlets spanning a range of editorial orientations and sourcing rigor levels.
+
+    \item \textbf{Bias Taxonomy:} A four-class classification system is used --- LEFT, CENTER, RIGHT, and NOT\_POLITICAL --- representing the perceived editorial leaning of individual articles relative to the Indian political spectrum.
+
+    \item \textbf{Analysis Type:} The system performs \textit{political bias detection}, not fact-checking or misinformation detection. It identifies the editorial perspective of an article, not whether the reported facts are accurate.
+
+    \item \textbf{Pipeline Coverage:} The project covers the complete pipeline from raw data collection to mobile delivery, including data labeling, model training, calibration, clustering, cloud deployment, and Android application development.
+
+    \item \textbf{Language:} Only English-language articles are processed in the current version. Hindi and regional language support are identified as future work.
+
+    \item \textbf{Real-Time Operation:} The system operates in near-real-time with automated RSS refresh every 30 minutes and on-demand prediction.
+\end{itemize}
+
+\section{Organization of the Report}
+
+The remainder of this report is organized as follows:
+
+\textbf{Chapter 2: Literature Review} surveys existing work in media bias detection, transformer-based NLP models, model calibration, and semantic similarity, identifying the gaps that motivate this project.
+
+\textbf{Chapter 3: System Analysis and Design} presents the overall system architecture, data flow design, database schema, API specification, and Android application architecture.
+
+\textbf{Chapter 4: Implementation and Testing} describes the detailed implementation of each component --- data collection, silver labeling, model training, calibration, attribution resolution, clustering, cloud deployment, and Android development --- along with the testing methodology.
+
+\textbf{Chapter 5: Results and Discussion} presents the quantitative evaluation results on the publisher-held-out gold test set, per-class analysis, confusion matrix analysis, calibration results, and a critical discussion of the findings.
+
+\textbf{Chapter 6: Conclusion and Future Work} summarizes the contributions and limitations of the project and outlines directions for future research and development.

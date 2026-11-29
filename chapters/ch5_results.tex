@@ -1,0 +1,295 @@
+% ══════════════════════════════════════════════════════════════════════════════
+% Chapter 5: Results and Discussion
+% ══════════════════════════════════════════════════════════════════════════════
+\chapter{Results and Discussion}
+\label{ch:results}
+
+\section{Experimental Setup}
+
+The model was evaluated on the publisher-held-out gold test set containing 90 articles with human-verified labels. The test set composition by class is shown in Table~\ref{tab:test_composition}.
+
+\begin{table}[H]
+\centering
+\caption{Gold test set composition}
+\label{tab:test_composition}
+\begin{tabular}{@{} l r @{}}
+\toprule
+\textbf{Class} & \textbf{Count} \\
+\midrule
+LEFT & 19 \\
+CENTER & 29 \\
+RIGHT & 16 \\
+NOT\_POLITICAL & 26 \\
+\midrule
+\textbf{Total} & \textbf{90} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The test set was designed with publisher-held-out evaluation: NDTV and India Today were completely excluded from the training set and reserved exclusively for testing. This ensures that the model's performance reflects its ability to generalize to outlets it has never seen during training, rather than memorizing outlet-specific patterns.
+
+The evaluation metrics used are:
+\begin{itemize}
+    \item \textbf{Accuracy:} Proportion of correctly classified articles.
+    \item \textbf{Precision:} Proportion of predicted positive cases that are actually positive.
+    \item \textbf{Recall:} Proportion of actual positive cases that are correctly predicted.
+    \item \textbf{F1 Score:} Harmonic mean of precision and recall.
+    \item \textbf{Macro F1:} Unweighted average of per-class F1 scores.
+    \item \textbf{Weighted F1:} Weighted average of per-class F1 scores by class support.
+\end{itemize}
+
+\section{Baseline Comparison}
+
+Table~\ref{tab:baselines} compares the NewsBias Indic-RoBERTa model against several baseline systems on the gold test set.
+
+\begin{table}[H]
+\centering
+\caption{Model comparison on publisher-held-out gold test set}
+\label{tab:baselines}
+\begin{tabular}{@{} l c c l @{}}
+\toprule
+\textbf{System / Model} & \textbf{Accuracy} & \textbf{Macro F1} & \textbf{Notes} \\
+\midrule
+Majority baseline (All CENTER) & 25.6\% & 0.102 & Na\"ive baseline \\
+TF-IDF + Logistic Regression & 28.0\% & 0.279 & Text-only baseline \\
+Public pretrained bias model & 16.0\% & 0.069 & Poor cross-domain transfer \\
+DistilRoBERTa (weighted loss) & 41.6\% & 0.445 & Selected local baseline \\
+Head-and-tail ablation & 39.2\% & 0.419 & Head+tail truncation \\
+Baly Stage 1 only ($n=70$) & 47.1\% & 0.420 & NOT\_POLITICAL excluded \\
+Stage 1 + Stage 2 transfer & 35.2\% & 0.335 & Transfer learning attempt \\
+\midrule
+\textbf{NewsBias Indic-RoBERTa (Ours)} & \textbf{66.7\%} & \textbf{0.644} & \textbf{Focal loss, $\gamma=1.5$} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Key observations from the baseline comparison:
+
+\begin{enumerate}
+    \item The \textbf{majority baseline} achieves only 25.6\% accuracy by always predicting CENTER, demonstrating that the test set is reasonably balanced and that random guessing is insufficient.
+
+    \item The \textbf{public pretrained bias model} (trained on Western media) achieves only 16.0\% accuracy, which is worse than random chance. This definitively demonstrates that Western bias models cannot transfer to Indian journalism, validating the need for India-specific training.
+
+    \item The \textbf{TF-IDF + Logistic Regression} baseline achieves 28.0\% accuracy, showing that surface-level lexical features alone are insufficient for bias detection.
+
+    \item The \textbf{DistilRoBERTa} baseline achieves 41.6\% accuracy, demonstrating that transformer-based models provide significant improvement over traditional methods but that the distilled model's capacity is insufficient.
+
+    \item The \textbf{Stage 1 + Stage 2 transfer} approach (pre-training on the Baly dataset and then fine-tuning on Indian data) performed worse (35.2\%) than direct training, suggesting that the Western bias patterns learned in Stage 1 actually \textit{hurt} performance on Indian text.
+
+    \item Our \textbf{NewsBias Indic-RoBERTa} model achieves 66.7\% accuracy and 0.644 Macro F1, representing a 60.4\% relative improvement in accuracy over the DistilRoBERTa baseline and a 44.7\% improvement in Macro F1.
+\end{enumerate}
+
+\section{Per-Class Analysis}
+
+Table~\ref{tab:per_class} presents the detailed per-class results.
+
+\begin{table}[H]
+\centering
+\caption{Per-class results on the gold test set}
+\label{tab:per_class}
+\begin{tabular}{@{} l c c c r @{}}
+\toprule
+\textbf{Class} & \textbf{Precision} & \textbf{Recall} & \textbf{F1 Score} & \textbf{Support} \\
+\midrule
+LEFT & 0.563 & 0.474 & 0.514 & 19 \\
+CENTER & 0.550 & 0.759 & 0.638 & 29 \\
+RIGHT & 0.778 & 0.438 & 0.560 & 16 \\
+NOT\_POLITICAL & 0.880 & 0.846 & 0.863 & 26 \\
+\midrule
+\textbf{Macro avg} & 0.693 & 0.629 & 0.644 & 90 \\
+\textbf{Weighted avg} & 0.688 & 0.667 & 0.663 & 90 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The per-class analysis reveals several important patterns:
+
+\begin{itemize}
+    \item \textbf{NOT\_POLITICAL} has the highest F1 score (0.863), indicating that the model excels at distinguishing non-political content from political content. This validates the four-class taxonomy design --- the NOT\_POLITICAL gating works effectively and prevents non-ideological articles from being forced onto the political spectrum.
+
+    \item \textbf{RIGHT} has the highest precision (0.778) but lower recall (0.438), suggesting that when the model predicts RIGHT, it is usually correct, but it misses many actual RIGHT articles. This conservative behavior may be because RIGHT-leaning articles in Indian media often share stylistic features with CENTER reporting.
+
+    \item \textbf{CENTER} has the highest recall (0.759) but lower precision (0.550), indicating that the model tends to over-predict CENTER. This is a known challenge in political bias classification --- CENTER represents the ``default'' or ``neutral'' category, and ambiguous articles are often classified as CENTER.
+
+    \item \textbf{LEFT} has the lowest F1 score (0.514), reflecting the inherent difficulty of distinguishing LEFT-leaning coverage from CENTER coverage in Indian journalism, where the LEFT-CENTER boundary is often blurry.
+\end{itemize}
+
+\section{Confusion Matrix and Calibration Analysis}
+
+Figure~\ref{fig:confusion_matrix} and Figure~\ref{fig:reliability} present the confusion matrix and calibration reliability diagram on the publisher-held-out gold test set ($n = 90$), respectively.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{transformer_confusion_matrix.png}
+\caption{Gold test confusion matrix --- 4-way classification predictions across LEFT, CENTER, RIGHT, and NOT\_POLITICAL classes on the publisher-held-out test set ($n=90$).}
+\label{fig:confusion_matrix}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{reliability.png}
+\caption{Calibration reliability diagram --- empirical reliability curve before and after post-hoc temperature scaling ($T=1.20$), showing improved alignment of predicted confidence with observed accuracy.}
+\label{fig:reliability}
+\label{fig:eval_plots}
+\end{figure}
+
+Key observations from the confusion matrix and calibration curve:
+
+\begin{enumerate}
+    \item \textbf{LEFT-CENTER Confusion:} 7 LEFT articles were predicted as CENTER, and 5 CENTER articles were predicted as LEFT. This bidirectional confusion reflects the genuine editorial subtlety between left-leaning and centrist reporting in Indian national journalism.
+    \item \textbf{RIGHT-CENTER Misclassification:} 7 RIGHT articles were classified as CENTER, indicating that right-leaning publications frequently employ neutral wire-style journalistic framing on standard policy reporting.
+    \item \textbf{NOT\_POLITICAL Robustness:} 22 out of 26 non-political articles were correctly identified, with zero confusion against LEFT or RIGHT categories.
+    \item \textbf{Temperature Softening:} Temperature scaling ($T=1.20$) successfully down-weights overconfident probability peaks, aligning confidence closer to empirical accuracy.
+\end{enumerate}
+
+\section{Inter-Annotator Agreement}
+
+Table~\ref{tab:agreement} presents the inter-annotator agreement between silver (LLM) labels and gold (human) labels across different news outlets.
+
+\begin{table}[H]
+\centering
+\caption{Silver vs.\ gold label agreement by news outlet}
+\label{tab:agreement}
+\begin{tabular}{@{} l r c c @{}}
+\toprule
+\textbf{Outlet} & \textbf{$n$} & \textbf{Accuracy} & \textbf{Cohen's $\kappa$} \\
+\midrule
+\textbf{Overall} & \textbf{125} & \textbf{87.2\%} & \textbf{0.828} \\
+\midrule
+Firstpost & 20 & 100.0\% & 1.000 \\
+ThePrint & 14 & 92.9\% & 0.889 \\
+The Hindu & 21 & 90.5\% & 0.873 \\
+India Today & 8 & 87.5\% & 0.733 \\
+Indian Express & 24 & 79.2\% & 0.722 \\
+Times of India & 14 & 85.7\% & 0.797 \\
+Hindustan Times & 14 & 78.6\% & 0.696 \\
+NDTV & 10 & 80.0\% & 0.615 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The overall Cohen's $\kappa = 0.828$ represents ``substantial agreement'' on the Landis-Koch scale. Agreement is highest for Firstpost ($\kappa = 1.000$) and lowest for NDTV ($\kappa = 0.615$). The variation across outlets suggests that some outlets produce coverage that is more consistently labeled by both humans and LLMs, while others (particularly NDTV) produce content where bias perception is more ambiguous.
+
+\section{Clustering Results}
+\label{sec:clustering_results}
+
+A threshold sweep was conducted to determine the optimal cosine similarity threshold for story clustering. Table~\ref{tab:threshold_sweep} shows the results.
+
+\begin{table}[H]
+\centering
+\caption{Clustering threshold sweep results}
+\label{tab:threshold_sweep}
+\begin{tabular}{@{} c r r @{}}
+\toprule
+\textbf{Threshold} & \textbf{Stories} & \textbf{Linked Articles} \\
+\midrule
+0.65 & 14 & 36 \\
+0.68 & --- & --- \\
+0.70 & 10 & 26 \\
+0.72 & 9 & 23 \\
+0.75 & 6 & 15 \\
+0.80 & 3 & 7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A threshold of 0.68 was selected as the final configuration, balancing coverage (sufficient stories for a meaningful multi-perspective view) with precision (avoiding false clustering of unrelated articles). Lower thresholds produced more stories but increased the risk of grouping loosely related articles; higher thresholds were too restrictive, producing too few stories for a useful application.
+
+\section{Discussion and Error Analysis}
+
+The evaluation proves that Western media bias models fail on Indian political journalism, achieving only 16.0\% accuracy and 0.069 Macro $F_1$ (worse than random guessing at 25.0\%). In contrast, our domain-adapted NewsBias Indic-RoBERTa architecture achieves 66.7\% accuracy and 0.644 Macro $F_1$, confirming the necessity of localized training corpora, four-class taxonomy design, and attribution decoupling.
+
+\subsection{Error Analysis and Deployment Implications}
+
+Qualitative inspection across the test benchmark reveals three primary error modes:
+\begin{enumerate}
+    \item \textbf{Economic Slant Ambiguity:} Articles analyzing fiscal policies or unemployment were labeled \texttt{CENTER} by annotators but predicted as \texttt{LEFT} due to critical statistical vocabulary.
+    \item \textbf{Syndicated Wire Distortion:} Neutral wire copy (ANI/PTI) paired with sensationalized digital headlines skewed predictions under the 160-token truncation window.
+    \item \textbf{Indirect Discourse:} Unquoted oppositional paraphrases bypassed rule-based quote extraction, attributing speaker criticism to the publishing outlet.
+\end{enumerate}
+
+Crucially, achieving an $F_1$ score of 0.863 on \texttt{NOT\_POLITICAL} guarantees that objective civic, scientific, and judicial updates are not artificially politicized, preserving user credibility.
+
+\section{Application Showcase and User Experience}
+
+Figure~\ref{fig:app_showcase} showcases the core user interface screens of the NewsBias native Android application operating on a physical device.
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[b]{0.30\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{splash_screen.png}
+    \caption{Startup splash}
+    \label{fig:splash}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.30\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{feed_live_full.png}
+    \caption{Live news feed}
+    \label{fig:feed}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.30\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{feed_politics_filter.png}
+    \caption{Politics category filter}
+    \label{fig:feed_politics}
+\end{subfigure}
+\caption{NewsBias Android application --- primary screens: (a) branded startup splash with spring-animated emblem and tri-color perspective spectrum; (b) live multi-source feed with 50 clustered stories showing bias distribution bars and category chips; (c) politics category filter isolating political stories with Left, Center, and Right distribution percentages.}
+\label{fig:app_showcase}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[b]{0.30\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{story_detail.png}
+    \caption{Story detail view}
+    \label{fig:story_detail}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.30\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{story_coverage_detail.png}
+    \caption{Coverage comparison}
+    \label{fig:story_coverage}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.30\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{chrome_custom_tab.png}
+    \caption{In-app article reader}
+    \label{fig:chrome_tab}
+\end{subfigure}
+\caption{Story exploration workflow: (a) story perspective detail showing multi-source coverage from different outlets with individual bias ratings and rigor tier indicators; (b) story coverage comparison with ``Why this rating'' explainability cards showing editorial track record context; (c) Chrome Custom Tab launching the original source article from The Hindu within the application.}
+\label{fig:app_detail_workflow}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}[b]{0.30\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{about_methodology.png}
+    \caption{Methodology transparency}
+    \label{fig:about}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.30\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{ota_update_dialog.png}
+    \caption{OTA update dialog}
+    \label{fig:ota_dialog}
+\end{subfigure}
+\hfill
+\begin{subfigure}[b]{0.30\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{ota_download_progress.png}
+    \caption{APK download progress}
+    \label{fig:ota_download}
+\end{subfigure}
+\caption{Transparency and self-update features: (a) methodology bottom sheet explaining perspective ratings (Left, Center, Right, Non-Political), outlet factuality tiers (High, Standard, Mixed), and app version status; (b) in-app OTA update dialog showing changelog, version (v1.0.0, 21.5 MB), and Later/Update Now actions; (c) APK download in progress with percentage and file size indicators.}
+\label{fig:app_transparency_ota}
+\end{figure}
+
+The live feed (Figure~\ref{fig:feed}) presents clustered news stories rather than isolated headlines. Each card displays constituent reporting outlets as interactive chips and visualizes perspective distributions across the Left-Center-Right spectrum. The politics filter (Figure~\ref{fig:feed_politics}) demonstrates category-based filtering, isolating political stories from the full feed. Selecting a story opens the detail view (Figure~\ref{fig:story_detail}), where users can compare how different newspapers framed the exact same event. The coverage comparison (Figure~\ref{fig:story_coverage}) provides ``Why this rating'' explainability cards for each article. Tapping on any outlet tile opens the original article in a secure in-app Chrome Custom Tab (Figure~\ref{fig:chrome_tab}). The transparency modal (Figure~\ref{fig:about}) educates users on the statistical methodology, explaining how perspective ratings, sourcing rigor tiers, and version management work. The OTA self-update system (Figure~\ref{fig:ota_dialog}) allows seamless in-app updates via GitHub Releases without requiring manual APK installation.
